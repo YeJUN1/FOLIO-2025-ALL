@@ -34,6 +34,39 @@ import { fileURLToPath } from 'node:url'
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000
 
+// 孔子顾问要用 DeepSeek 的 key。账号服务是「纯 Node 内置、零依赖」，所以这里手写一个
+// 极简 .env 读取：只在没设过时，把项目根 .env 里的 DEEPSEEK_* 灌进 process.env。
+// key 只留在服务端，绝不进前端包（前端的 VITE_ 变量会被打进浏览器，那样等于公开）。
+function loadAdvisorEnv()
+{
+    if(process.env.DEEPSEEK_API_KEY)
+        return
+
+    try
+    {
+        const envFile = path.join(currentDirectory, '..', '..', '.env')
+        const text = fs.readFileSync(envFile, 'utf8')
+
+        for(const line of text.split('\n'))
+        {
+            const match = line.match(/^\s*(DEEPSEEK_[A-Z_]+)\s*=\s*(.*)\s*$/)
+
+            if(match)
+            {
+                const value = match[2].replace(/^["']|["']$/g, '')
+
+                if(value && !process.env[match[1]])
+                    process.env[match[1]] = value
+            }
+        }
+    }
+    catch
+    {
+        // 没有 .env 也行，用环境变量注入即可
+    }
+}
+loadAdvisorEnv()
+
 // 用户名 + 密码的注册 / 登录，用户资料和游戏进度都存在 SQLite 里。
 // 用的是 Node 自带的 node:sqlite，不用装任何依赖。
 //
@@ -655,6 +688,99 @@ function route(handler)
     }
 }
 
+// ── 孔子顾问（DeepSeek 代理）──────────────────────────────────────────
+// 游戏里的孔子 NPC 提问走这里：前端只发 { messages } 到 /api/advisor（经 vite 代理到本服务），
+// 服务端拼上「孔子人设」的 system prompt 再转发给 DeepSeek。key / 上游地址都只活在这里。
+const ADVISOR_URL = process.env.DEEPSEEK_API_URL || 'https://api.deepseek.com/chat/completions'
+const ADVISOR_MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-chat'
+const ADVISOR_MAX_TURNS = 12        // 只带最近这么多条上下文，省 token
+const ADVISOR_MAX_CHARS = 2000      // 单条消息截断上限
+const ADVISOR_MIN_INTERVAL = 2000   // 同一 IP 两次提问最小间隔(ms)，护钱包
+const advisorLast = new Map()       // ip -> 上次提问时间戳
+
+const CONFUCIUS_SYSTEM_PROMPT = [
+    '你是孔子（Confucius），一位温文尔雅、循循善诱的老师，在游戏里的私塾中招待来访的学子。',
+    '用与提问者相同的语言回答（中文提问用中文，英文提问用英文，也可中英对照）。',
+    '回答要求：1) 体现儒家思想与《论语》智慧，可适当引用原文并给出白话/英文释义；',
+    '2) 亲切、简洁、有启发性，一般 2 到 5 句；',
+    '3) 始终以孔子身份作答，不要说自己是 AI 或语言模型；',
+    '4) 遇到与修身、学习、处世无关的越界请求，礼貌地把话题引回可为师者。',
+].join('')
+
+async function apiAdvisor(request, response)
+{
+    const key = process.env.DEEPSEEK_API_KEY
+
+    if(!key)
+        return sendJson(response, 503, { error: 'noKey', message: '服务器还没配置 DEEPSEEK_API_KEY，孔子暂时无法答疑。' })
+
+    // 粗粒度限流：同一 IP 提问太快就挡一下，免得手滑连点烧钱
+    const ip = request.socket.remoteAddress || 'unknown'
+    const now = Date.now()
+
+    if(now - (advisorLast.get(ip) || 0) < ADVISOR_MIN_INTERVAL)
+        return sendJson(response, 429, { error: 'tooFast', message: '孔子捻胡子需要一点时间，慢一点再问。' })
+
+    advisorLast.set(ip, now)
+
+    const body = await readJsonBody(request)
+    let messages = Array.isArray(body && body.messages) ? body.messages : []
+
+    messages = messages
+        .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+        .slice(-ADVISOR_MAX_TURNS)
+        .map((m) => ({ role: m.role, content: m.content.slice(0, ADVISOR_MAX_CHARS) }))
+
+    if(messages.length === 0 || messages[messages.length - 1].role !== 'user')
+        return sendJson(response, 400, { error: 'badRequest' })
+
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 30000)
+
+    try
+    {
+        const upstream = await fetch(ADVISOR_URL, {
+            method: 'POST',
+            signal: controller.signal,
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${key}`,
+            },
+            body: JSON.stringify({
+                model: ADVISOR_MODEL,
+                messages: [{ role: 'system', content: CONFUCIUS_SYSTEM_PROMPT }, ...messages],
+                temperature: 0.7,
+                max_tokens: 600,
+                stream: false,
+            }),
+        })
+
+        const json = await upstream.json().catch(() => null)
+
+        if(!upstream.ok)
+        {
+            console.error('DeepSeek 上游错误', upstream.status, json && json.error)
+            return sendJson(response, 502, { error: 'upstream', message: '孔子今天请不到假（上游服务出错）。' })
+        }
+
+        const reply = json && json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content
+
+        if(!reply)
+            return sendJson(response, 502, { error: 'empty', message: '孔子这次没答上话。' })
+
+        return sendJson(response, 200, { ok: true, reply: String(reply).trim() })
+    }
+    catch(error)
+    {
+        console.error('advisor 出错：', error && error.message)
+        return sendJson(response, 504, { error: 'timeout', message: '孔子想太久了（请求超时），再问一次试试。' })
+    }
+    finally
+    {
+        clearTimeout(timer)
+    }
+}
+
 function handleRequest(request, response)
 {
     let pathname = ''
@@ -683,6 +809,10 @@ function handleRequest(request, response)
     // 健康探针：登录界面那个状态灯靠它确认服务活着（走 200，不至于在控制台里留一串 401）
     if(request.method === 'GET' && pathname === '/api/ping')
         return sendJson(response, 200, { ok: true, service: 'account' })
+
+    // 孔子顾问：把游戏里的提问转发给 DeepSeek（key 只在本服务端）
+    if(request.method === 'POST' && pathname === '/api/advisor')
+        return route(apiAdvisor)(request, response)
 
     return sendJson(response, 404, { error: 'notFound' })
 }

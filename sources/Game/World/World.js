@@ -32,6 +32,7 @@ import { Spiderman } from './Spiderman.js'
 import { PandoraFence } from './PandoraFence.js'
 import { Territory } from './Territory.js'
 import { Boats } from './Boats.js'
+import { CONFUCIUS_CONFIG } from './confuciusConfig.js'
 
 export class World
 {
@@ -70,9 +71,9 @@ export class World
             this.snow = new Snow()
             this.visualTornado = new VisualTornado()
             this.bushes = new Bushes()
-            this.birchTrees = new Trees('Birch Tree', this.game.resources.birchTreesVisualModel.scene, this.game.resources.birchTreesReferencesModel.scene.children, '#ff4f2b', '#ff903f')
-            this.oakTrees = new Trees('Oak Tree', this.game.resources.oakTreesVisualModel.scene, this.game.resources.oakTreesReferencesModel.scene.children, '#b4b536', '#d8cf3b')
-            this.cherryTrees = new Trees('Cherry Tree', this.game.resources.cherryTreesVisualModel.scene, this.game.resources.cherryTreesReferencesModel.scene.children, '#ff6d6d', '#ff9990')
+            this.birchTrees = new Trees('Birch Tree', this.game.resources.birchTreesVisualModel.scene, this.filterSceneryOutside(this.game.resources.birchTreesReferencesModel.scene.children), '#ff4f2b', '#ff903f')
+            this.oakTrees = new Trees('Oak Tree', this.game.resources.oakTreesVisualModel.scene, this.filterSceneryOutside(this.game.resources.oakTreesReferencesModel.scene.children), '#b4b536', '#d8cf3b')
+            this.cherryTrees = new Trees('Cherry Tree', this.game.resources.cherryTreesVisualModel.scene, this.filterSceneryOutside(this.game.resources.cherryTreesReferencesModel.scene.children), '#ff6d6d', '#ff9990')
             this.flowers = new Flowers()
             this.bricks = new Bricks()
             this.fences = new Fences()
@@ -93,6 +94,24 @@ export class World
         {
             this.whispers = new Whispers()
         }
+    }
+
+    /**
+     * 剔除私塾落点半径内的树木引用，避免大树/树冠穿过建筑（「夹杂」问题）。
+     * 只影响传进 Trees 的数组副本，不动原始资源；草是程序化散布，不在此列。
+     */
+    filterSceneryOutside(_children)
+    {
+        const { x, z } = CONFUCIUS_CONFIG.position
+        const radiusSq = CONFUCIUS_CONFIG.clearRadius * CONFUCIUS_CONFIG.clearRadius
+
+        return _children.filter((child) =>
+        {
+            const dx = child.position.x - x
+            const dz = child.position.z - z
+
+            return dx * dx + dz * dz > radiusSq
+        })
     }
 
     setPhysicalFloor()

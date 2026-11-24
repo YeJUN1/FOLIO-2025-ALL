@@ -1,0 +1,119 @@
+// 孔子顾问对话面板
+.confucius
+    .container
+        width 520px
+        max-width calc(100vw - 40px)
+
+    .confucius-header
+        text-align center
+        margin-bottom 1.2rem
+
+        .title
+            font-family 'Amatic SC', cursive
+            font-size 2.4rem
+            line-height 1
+            color #ffceca
+            margin-bottom 0.3rem
+
+        .hint
+            font-size 0.85rem
+            opacity 0.6
+
+    .confucius-log
+        display flex
+        flex-direction column
+        gap 10px
+        height 46vh
+        min-height 220px
+        max-height 420px
+        overflow-y auto
+        padding 4px 12px 4px 4px
+        margin-bottom 1rem
+
+        .msg
+            display flex
+
+            .bubble
+                max-width 82%
+                padding 10px 14px
+                border-radius 14px
+                line-height 1.5
+                word-wrap break-word
+                white-space pre-wrap
+
+            &.is-user
+                justify-content flex-end
+
+                .bubble
+                    background #ffceca
+                    color #251f2b
+                    border-bottom-right-radius 3px
+
+            &.is-confucius
+                justify-content flex-start
+
+                .bubble
+                    background rgba(255, 255, 255, 0.08)
+                    color #ffffff
+                    border-bottom-left-radius 3px
+
+    .confucius-form
+        display flex
+        gap 10px
+        align-items stretch
+
+        .confucius-input
+            flex 1
+            min-width 0
+            padding 12px 14px
+            font-family 'Nunito', sans-serif
+            font-size 1rem
+            color #ffffff
+            background #251f2b
+            border 1px solid rgba(255, 206, 202, 0.5)
+            border-radius 8px
+            outline none
+
+            &::placeholder
+                color rgba(255, 255, 255, 0.35)
+
+            &:focus
+                border-color #ffceca
+
+        .confucius-submit
+            position relative
+            flex none
+            min-width 64px
+            opacity 1
+            color #ffceca
+            border-color #ffceca
+
+            html:not(.is-mode-touch) &:hover
+                color #ffffff
+                border-color #ffffff
+
+            .confucius-spinner
+                display none
+                width 16px
+                height 16px
+                border 2px solid rgba(255, 206, 202, 0.35)
+                border-top-color #ffceca
+                border-radius 50%
+                animation confucius-spin 0.7s linear infinite
+
+            &.is-busy
+                pointer-events none
+
+                .confucius-submit-label
+                    visibility hidden
+
+                .confucius-spinner
+                    display block
+                    position absolute
+                    top 50%
+                    left 50%
+                    margin -8px 0 0 -8px
+
+@keyframes confucius-spin
+    to
+        transform rotate(360deg)
