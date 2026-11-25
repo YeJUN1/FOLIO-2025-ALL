@@ -28,11 +28,11 @@ export class CommandBase
             // 基地在世界里的落点（与 World.js 清树用同一坐标，改一处即可）
             position: { ...COMMAND_BASE_CONFIG.position },
 
-            // 基地模型：整体缩放 + 绕 Y 朝向（哪一面是入口）。原始模型仅约 1m 见方，放大 10 倍成建筑尺度
-            base: { scale: 10, rotationY: 0 },
+            // 基地模型：整体缩放 + 绕 Y 朝向（哪一面是入口）。原始模型仅约 1m 见方，放大 12 倍成建筑尺度
+            base: { scale: 12, rotationY: 0 },
 
             // 交互点（入口前）相对基地中心的水平偏移与离地高度
-            point: { offsetX: 0, offsetZ: 6, height: 1.6, radius: 5 },
+            point: { offsetX: 0, offsetZ: 9, height: 1.6, radius: 5 },
 
             // 按 Q 后整屏内嵌的 DeepTutor 聊天页
             deeptutor: { url: COMMAND_BASE_CONFIG.deeptutor.url },
@@ -42,6 +42,7 @@ export class CommandBase
         this.game.scene.add(this.group)
 
         this.setModels()
+        this.setPhysics()
         this.setInteractivePoint()
         this.setFrame()
     }
@@ -65,6 +66,39 @@ export class CommandBase
     setModels()
     {
         this.base = this.placeModel(this.game.resources.commandBaseModel, this.config.base, this.config.position.x, this.config.position.z)
+    }
+
+    /**
+     * 给基地加固定碰撞箱（走 game.objects 的 rapier 静态体，和路灯/砖块同一套路）。
+     * 半尺寸直接量放大后模型的包围盒 → 模型 scale 改多大，碰撞箱跟着变多大。
+     * 水平方向收 15%，避免外观边缘还没碰到人就先被隐形墙“吸住”。
+     */
+    setPhysics()
+    {
+        const model = this.base?.model
+
+        if(!model)
+            return
+
+        model.updateMatrixWorld(true)
+        const box = new THREE.Box3().setFromObject(model)
+        const center = box.getCenter(new THREE.Vector3())
+        const size = box.getSize(new THREE.Vector3())
+        const shrink = 0.85
+
+        this.game.objects.add(
+            null,
+            {
+                type: 'fixed',
+                position: center,
+                rotation: new THREE.Quaternion(),
+                colliders: [ { shape: 'cuboid', parameters: [ size.x * shrink / 2, size.y / 2, size.z * shrink / 2 ], category: 'object' } ],
+                onCollision: (force, position) =>
+                {
+                    this.game.audio.groups.get('hitDefault').playRandomNext(force, position)
+                }
+            },
+        )
     }
 
     /**
@@ -217,6 +251,7 @@ export class CommandBase
         }
 
         const modal = this.game.modals.items.get('commandbase')
+        const nametags = document.querySelector('.js-nametags')
 
         // 打开时才加载 DeepTutor（进入才连，退出即卸载）
         modal?.events.on('opened', () =>
@@ -225,6 +260,10 @@ export class CommandBase
 
             if(src && this.frame.getAttribute('src') !== src)
                 this.frame.setAttribute('src', src)
+
+            // 头顶名牌浮层盖在模态上面挡视野 → 打开时整层隐藏
+            if(nametags)
+                nametags.style.display = 'none'
 
             // 把焦点交给 iframe，玩家可直接在 DeepTutor 里打字
             this.frame.focus()
@@ -235,6 +274,9 @@ export class CommandBase
         {
             this.frame.setAttribute('src', 'about:blank')
             this.frame.blur()
+
+            if(nametags)
+                nametags.style.display = ''
         })
     }
 
