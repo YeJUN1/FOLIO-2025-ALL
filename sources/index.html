@@ -972,31 +972,22 @@
                 </div>
             </div>
 
-            <!-- Confucius / 孔子顾问 -->
-            <div class="js-modal modal confucius" data-name="confucius">
+            <!-- Command Base / 指挥基地 → 整屏内嵌 DeepTutor（combo 模式） -->
+            <div class="js-modal modal commandbase" data-name="commandbase">
                 <div class="container">
                     <div class="content">
-                        <button class="js-close close">
-                            <img class="icon is-default" src="ui/close.svg" loading="lazy">
-                            <span class="icon is-xbox">A</span>
-                        </button>
-
-                        <div class="confucius-header">
-                            <div class="title">孔子 · Confucius</div>
-                            <p class="hint">走近私塾，向孔子提问 · Ask Confucius anything（中文 / English）</p>
-                        </div>
-
-                        <div class="js-confucius-log confucius-log" role="log" aria-live="polite">
-                            <div class="msg is-confucius"><div class="bubble">有朋自远方来，不亦乐乎？今日有何困惑，尽管问我。 / I am Confucius — ask me anything, in Chinese or English.</div></div>
-                        </div>
-
-                        <form class="js-confucius-form confucius-form" action="#">
-                            <input class="js-confucius-input js-main-focus confucius-input" type="text" placeholder="输入你的问题… / Type your question…" maxlength="500" autocomplete="off" />
-                            <button type="submit" class="js-confucius-submit confucius-submit button has-text">
-                                <span class="confucius-spinner" aria-hidden="true"></span>
-                                <span class="confucius-submit-label">问</span>
+                        <div class="commandbase-bar">
+                            <div class="commandbase-bar-text">
+                                <span class="title">指挥基地 · DeepTutor</span>
+                                <span class="hint">已锁定 <b>Combo</b> 模式 → 一句话自动「对话·提问·测验·可视化」；需先启动 DeepTutor（localhost:3783）</span>
+                            </div>
+                            <button class="js-close close">
+                                <img class="icon is-default" src="ui/close.svg" loading="lazy">
+                                <span class="icon is-xbox">A</span>
                             </button>
-                        </form>
+                        </div>
+
+                        <iframe class="js-commandbase-frame commandbase-frame js-main-focus" src="about:blank" data-src="http://localhost:3783/chat?embed=combo" title="DeepTutor" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
                     </div>
                 </div>
             </div>

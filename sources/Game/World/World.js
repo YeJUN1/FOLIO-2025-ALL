@@ -32,7 +32,7 @@ import { Spiderman } from './Spiderman.js'
 import { PandoraFence } from './PandoraFence.js'
 import { Territory } from './Territory.js'
 import { Boats } from './Boats.js'
-import { CONFUCIUS_CONFIG } from './confuciusConfig.js'
+import { COMMAND_BASE_CONFIG } from './commandBaseConfig.js'
 
 export class World
 {
@@ -102,8 +102,8 @@ export class World
      */
     filterSceneryOutside(_children)
     {
-        const { x, z } = CONFUCIUS_CONFIG.position
-        const radiusSq = CONFUCIUS_CONFIG.clearRadius * CONFUCIUS_CONFIG.clearRadius
+        const { x, z } = COMMAND_BASE_CONFIG.position
+        const radiusSq = COMMAND_BASE_CONFIG.clearRadius * COMMAND_BASE_CONFIG.clearRadius
 
         return _children.filter((child) =>
         {

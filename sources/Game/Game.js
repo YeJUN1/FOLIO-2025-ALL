@@ -33,7 +33,7 @@ import { Zones } from './Zones.js'
 import { Territory } from './Territory.js'
 import { TerritoryFence } from './World/TerritoryFence.js'
 import { TerritoryDefense } from './World/TerritoryDefense.js'
-import { Confucius } from './World/Confucius.js'
+import { CommandBase } from './World/CommandBase.js'
 import { Overlay } from './Overlay.js'
 import { Tornado } from './Tornado.js'
 import { InteractivePoints } from './InteractivePoints.js'
@@ -190,9 +190,8 @@ export class Game
                 [ 'timeMachineScreenFolioTexture',         `timeMachine/timeMachineScreenFolio.${compressedTextureExtension}${cb}`,              compressedTextureFormat, (resource) => { resource.minFilter = THREE.NearestFilter; resource.magFilter = THREE.NearestFilter; resource.generateMipmaps = false; resource.wrapS = THREE.ClampToEdgeWrapping; resource.wrapT = THREE.ClampToEdgeWrapping; resource.colorSpace = THREE.SRGBColorSpace; } ],
                 [ 'characterModel',                        `character/character${compressedModelSuffix}.glb${cb}`,                               'gltf' ],
                 [ 'pandoraFenceModel', `fences/bambooFence.glb${cb}`, 'gltf' ],
-                // 孔子顾问：私塾 + 孔子（已用 simplify-model.js 减面压贴图，不走 -compressed 后缀）
-                [ 'sishuModel',     `confucius/sishu.glb${cb}`,     'gltf' ],
-                [ 'confuciusModel', `confucius/confucius.glb${cb}`, 'gltf' ],
+                // 指挥基地：AI 对话终端（已用 simplify-model.js 减面压贴图，不走 -compressed 后缀）
+                [ 'commandBaseModel', `base/commandbase.glb${cb}`, 'gltf' ],
                
             ],
             (toLoad, total) =>
@@ -224,8 +223,8 @@ export class Game
         // this.monitoring = new Monitoring()
         this.world.step(1)
 
-        // 孔子顾问（私塾 NPC + 问答）：必须在 world.step(1) 之后——那时 floor / interactivePoints / materials 才都就绪
-        this.confucius = new Confucius()
+        // 指挥基地（AI 对话终端）：必须在 world.step(1) 之后——那时 floor / interactivePoints / materials 才都就绪
+        this.commandBase = new CommandBase()
         this.territoryDefense = new TerritoryDefense()
         this.overlay = new Overlay()
 

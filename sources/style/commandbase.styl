@@ -1,0 +1,59 @@
+// 指挥基地 → 整屏内嵌 DeepTutor（combo 模式）
+.commandbase
+    .container
+        width 92vw
+        max-width 1400px
+
+    // 内容区改成定高 flex 列：顶部工具条固定，iframe 撑满剩余高度
+    .content
+        display flex
+        flex-direction column
+        height 88vh
+        padding 18px 22px 22px 22px
+        gap 12px
+
+        @media only screen and (max-width 520px)
+            padding 14px 14px 16px 14px
+
+    .commandbase-bar
+        display flex
+        align-items center
+        justify-content space-between
+        gap 16px
+        flex none
+
+        .commandbase-bar-text
+            display flex
+            flex-direction column
+            gap 3px
+            min-width 0
+
+            .title
+                font-family 'Amatic SC', cursive
+                font-size 1.9rem
+                line-height 1
+                color #ffceca
+
+            .hint
+                font-size 0.8rem
+                line-height 1.35
+                opacity 0.6
+
+                b
+                    color #ffceca
+                    opacity 1
+
+    // 基类把 .close 绝对定位到右上角；这里拉回工具条右侧随流排布
+    .close
+        position static
+        top auto
+        right auto
+        flex none
+
+    .commandbase-frame
+        flex 1 1 auto
+        width 100%
+        min-height 0
+        border 0
+        border-radius 12px
+        background #0b0a10
