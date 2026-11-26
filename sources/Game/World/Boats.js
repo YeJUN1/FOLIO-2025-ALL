@@ -6,7 +6,7 @@ import { Player } from '../Player.js'
 
 /**
  * 船管理器：
- * - 开局在地图边缘水域随机挑 2 个彼此远离的刷新点，各放一条船
+ * - 开局在两个固定刷新点（东北角海湾 + 西侧海域）各放一条船
  * - 提供 isWater(x, z) / bedHeightAt(x, z) 探针（船靠它们挡岸、不刮底）
  * - 供 Player / RemotePlayers / Map / View 查询船只
  *
@@ -43,8 +43,8 @@ export class Boats
         // 水深数据（必须在 floor 之后：它直接吃 floor 的地形顶点）
         this.setWaterData()
 
-        // 挑两个彼此远离的边缘水点
-        const spawns = this.pickSpawns()
+        // 固定刷新点（用户圈定）：东北角海域 + 西侧海域，不再随机
+        const spawns = Boats.FIXED_SPAWNS.map((p) => p.clone())
 
         this.list = []
         for(let i = 0; i < 2; i++)
@@ -795,6 +795,14 @@ export class Boats
             boat.destroy()
     }
 }
+
+// 固定刷新点（地图上用户圈的两个红圈）：
+//   东北角海湾 (80, -84) / 西侧近岸海域 (-86, -13)
+// 换算：地图像素 (u,v) → 世界 ( (u-0.5)*192, (v-0.5)*192 )，与 worldToMap 同一套
+Boats.FIXED_SPAWNS = [
+    new THREE.Vector3(80, 0, -84),
+    new THREE.Vector3(-86, 0, -13),
+]
 
 // 兜底刷新点：按真地形顶点量出来的两个深水点（水深≈1.2，离岸 9 米，相隔约 197）
 // 只在“一格合格候选都没”时才会读到（地形正常时不会）
