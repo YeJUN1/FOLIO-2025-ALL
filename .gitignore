@@ -8,5 +8,8 @@ dist
 .wav
 !static/sounds/music/*.wav
 scripts/hunyuan/state.json
+multiplayer/balances.json
+multiplayer/ledger.json
+multiplayer/admins.json
 resources/hunyuan-raw/
 resources/backups/

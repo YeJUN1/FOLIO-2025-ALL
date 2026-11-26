@@ -1,4 +1,5 @@
 import './threejs-override.js'
+import './Game/I18n.js'
 import { Game } from './Game/Game.js'
 import consoleLog from './data/consoleLog.js'
 

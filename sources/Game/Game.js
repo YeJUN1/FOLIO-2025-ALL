@@ -52,6 +52,7 @@ import { Options } from './Options.js'
 import gsap from 'gsap'
 import { Map } from './Map.js'
 import { Train } from './World/Train.js'
+import { Points } from './Points.js'
 
 export class Game
 {
@@ -209,6 +210,7 @@ export class Game
         this.title = new Title()
         // this.monitoring = new Monitoring()
         this.world.step(1)
+        this.points = new Points()
         this.overlay = new Overlay()
 
         // Pre-render if quality high
