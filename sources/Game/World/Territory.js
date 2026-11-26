@@ -4,7 +4,8 @@ import { Game } from '../Game.js'
 /**
  * 「划地盘」领地围栏（数据驱动）
  * 读取 static/territory/territory.json，把 static/territory/fence.glb（竖立的木板栏杆件，
- * 宽沿局部 X、底面在 y=0）沿红框矩形四周首尾相接摆成一圈，作为"我的地盘"边界。
+ * 宽沿局部 X、底面在 y=0）沿每块领地矩形四周首尾相接摆成一圈，并在游戏地图（M 键）
+ * 上为每块领地加上主人名字标注（所有人共享同一份 static 数据，天然同步）。
  *
  * - 每件用 physics 射线贴地（复用 Floor.js 的 heightfield 碰撞体），落不到地面时兜底到水面高度
  * - 碰撞：每件一个 fixed cuboid（`colliders` 开关），车撞得上、开不出去，只能走门
@@ -12,7 +13,8 @@ import { Game } from '../Game.js'
  * - 水下裙边：`wall.depth` 在每件栏杆正下方再叠一段无视觉碰撞盒，扎进海底以下，拦住「从海里贴着海底穿到围栏下面进来」
  * - 门：`gates` 支持多扇门。写 `{ auto: "midpoints", width }` 自动在四条边的中点各开一扇（共 4 扇，改 rect 会自动跟）；也可写 `[{x,z,width},…]` 或旧的单个 `{x,z,width}`。落进任一门圈的件直接不摆（碰撞箱、空气墙、裙边跟着件一起没有）
  * - 出生点：`spawn` 把 glb 里写死的命名 respawn 点（默认 landing）的坐标覆盖成指定 x/z（`applySpawn`，数据驱动、不动二进制模型）
- * - 改范围/密度/门/碰撞：只改 territory.json，无需动代码；重跑 scripts/territory-prepare.js 换件
+ * - 领地列表：`territories` 数组每项 name/rect/fence/label，逐块摆围栏并在地图标注；轨道旁的件自动留 gap 让火车过
+ * - 改范围/密度/门/碰撞/领地列表：只改 territory.json，无需动代码；重跑 scripts/territory-prepare.js 换件
  */
 export class Territory
 {
@@ -55,6 +57,9 @@ export class Territory
         // 出生点覆盖：把 glb 里的命名 respawn 点挪到 territory.json 指定的坐标（数据驱动，不动二进制模型）
         this.applySpawn(description.spawn)
 
+        // 领地列表：territories 数组优先，兼容旧版单 rect（视作无名领地，只围不标）
+        const territories = description.territories ?? [{ rect: description.rect, fence: true, label: false }]
+
         // 懒加载栏杆件
         let resource
         try
@@ -80,10 +85,29 @@ export class Territory
         const scale = description.scale ?? 1
         const step = pieceLength * scale * (description.overlap ?? 1)
 
-        const points = this.getPerimeterPoints(description.rect, step, description)
+        for(const territory of territories)
+        {
+            if(territory.fence ?? true)
+            {
+                const points = this.getPerimeterPoints(territory.rect, step, description)
 
-        for(const point of points)
-            this.addSegment(resource.scene, point, scale, description)
+                // 过滤掉轨道旁的点（供火车过）
+                const trackPath = this.game.train?.trackPath
+                if(trackPath)
+                {
+                    for(const point of points)
+                        if(trackPath.isNearTrack(point.x, point.z, 4))
+                            point.__skip = true
+                }
+
+                for(const point of points)
+                    if(!point.__skip)
+                        this.addSegment(resource.scene, point, scale, description)
+            }
+
+            if((territory.label ?? true) && territory.name && this.game.map)
+                this.game.map.addTerritoryLabel(territory)
+        }
 
         this.setDebug()
     }
