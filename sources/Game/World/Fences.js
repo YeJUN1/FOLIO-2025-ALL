@@ -27,8 +27,16 @@ export class Fences
 
         // Objects
         this.objects = []
+        const trackPath = this.game.train?.trackPath
+        const skipRadius = 3.5
+        const filteredReferences = []
         for(const reference of references)
         {
+            // 跳过轨道旁的围栏件（供火车过）
+            if(trackPath && trackPath.isNearTrack(reference.position.x, reference.position.z, skipRadius))
+                continue
+
+            filteredReferences.push(reference)
             this.objects.push(this.game.objects.add(
                 {
                     model: reference,
@@ -57,10 +65,10 @@ export class Fences
         // Visual: pushed in the references so the InstancedGroup draws everything in one shot
         // Physical: a single fixed body carrying one cuboid per unit, because that many knockable
         //           dynamic bodies would be tested every tick by Objects.update()
-        this.enclosure = this.setEnclosure(references, descriptions[1].colliders[0])
+        this.enclosure = this.setEnclosure(filteredReferences, descriptions[1].colliders[0])
 
         // Instanced group
-        this.instancedGroup = new InstancedGroup(references, base)
+        this.instancedGroup = new InstancedGroup(filteredReferences, base)
 
         // Tick update
         this.game.ticker.events.on('tick', () =>
@@ -77,9 +85,14 @@ export class Fences
     {
         const colliders = []
         const axis = new THREE.Vector3(0, 1, 0)
+        const trackPath = this.game.train?.trackPath
 
         for(const [ x, y, z, yaw ] of fenceEnclosureUnits)
         {
+            // 轨道旁的圈地围栏同样留 gap，避免挡住火车
+            if(trackPath && trackPath.isNearTrack(x, z, 3.5))
+                continue
+
             const reference = new THREE.Object3D()
             reference.position.set(x, y, z)
             reference.rotation.set(0, yaw, 0)
