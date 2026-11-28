@@ -2,6 +2,7 @@ import msgpack from 'msgpack-lite'
 import { v4 as uuidv4 } from 'uuid'
 import { Events } from './Events.js'
 import { Game } from './Game.js'
+import { I18n } from './I18n.js'
 
 export class Server
 {
@@ -18,6 +19,7 @@ export class Server
         }
 
         this.connected = false
+        this.started = false
         this.initData = null
         this.events = new Events()
         document.documentElement.classList.add('is-server-offline')
@@ -25,6 +27,11 @@ export class Server
 
     start()
     {
+        if(this.started)
+            return
+
+        this.started = true
+
         if(import.meta.env.VITE_SERVER_URL)
         {
             // First connect attempt
@@ -62,7 +69,7 @@ export class Server
             {
                 const html = /* html */`
                     <div class="top">
-                        <div class="title">Server connected</div>
+                        <div class="title">${I18n.t('server.connected')}</div>
                     </div>
                 `
 
@@ -85,7 +92,7 @@ export class Server
                 // Notification
                 const html = /* html */`
                     <div class="top">
-                        <div class="title">Server disconnected</div>
+                        <div class="title">${I18n.t('server.disconnected')}</div>
                     </div>
                 `
 

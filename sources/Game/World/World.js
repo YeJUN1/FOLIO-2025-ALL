@@ -33,6 +33,7 @@ import { PandoraFence } from './PandoraFence.js'
 import { Territory } from './Territory.js'
 import { Boats } from './Boats.js'
 import { COMMAND_BASE_CONFIG } from './commandBaseConfig.js'
+import { Agent } from './Agent.js'
 
 export class World
 {
@@ -86,6 +87,7 @@ export class World
             this.spiderman = new Spiderman()
             this.pandoraFence = new PandoraFence()
             this.territory = new Territory()
+            this.agent = new Agent()
 
             // 可驾驶的船：必须在 floor（要读地形顶点算水深）以及 player / interactivePoints / map 都建好之后
             this.boats = new Boats()

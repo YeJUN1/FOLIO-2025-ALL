@@ -7,6 +7,7 @@
     "dev": "vite --mode development",
     "build": "vite build --mode production",
     "preview": "vite preview",
+    "multiplayer": "node multiplayer/server.js",
     "compress": "node scripts/compress.js static/",
     "hunyuan:generate": "node scripts/hunyuan/generate.js",
     "hunyuan:process": "node scripts/hunyuan/process.js",
@@ -50,6 +51,7 @@
     "vite-plugin-node-polyfills": "^0.24.0",
     "vite-plugin-restart": "^0.4.1",
     "vite-plugin-top-level-await": "^1.6.0",
-    "vite-plugin-wasm": "^3.5.0"
+    "vite-plugin-wasm": "^3.5.0",
+    "ws": "^8.23.0"
   }
 }
