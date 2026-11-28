@@ -19,14 +19,7 @@
     "rect": { "minX": -13.5, "maxX": 95.1, "minZ": 28.7, "maxZ": 94.4 },
     "territories": [
         { "name": "须翊恒", "rect": { "minX": -13.5, "maxX": 95.1, "minZ": 28.7, "maxZ": 94.4 }, "label": false },
-        { "name": "陈艾琳", "rect": { "minX": -93, "maxX": -35, "minZ": -20, "maxZ": 16 } },
-        { "name": "龚浩翔", "rect": { "minX": -95, "maxX": -27.5, "minZ": -86, "maxZ": -30 }, "fence": false },
-        { "name": "中西部", "rect": { "minX": -87.5, "maxX": 0, "minZ": -7.5, "maxZ": 28.5 }, "fence": false },
-        { "name": "唐一琳", "rect": { "minX": -31, "maxX": 23.5, "minZ": -29.5, "maxZ": -6 }, "fence": false },
-        { "name": "孙同省", "rect": { "minX": -33, "maxX": 23.5, "minZ": -7.5, "maxZ": 16 }, "fence": false },
-        { "name": "朱柏宇", "rect": { "minX": 48.5, "maxX": 77.5, "minZ": -9.5, "maxZ": 16 }, "fence": false },
-        { "name": "洪玉婷", "rect": { "minX": 12, "maxX": 34, "minZ": 16.5, "maxZ": 28.5 }, "fence": false },
-        { "name": "蔡濠佑", "rect": { "minX": 27, "maxX": 48.5, "minZ": 16.5, "maxZ": 28.5 }, "fence": false }
+        { "name": "陈艾琳", "rect": { "minX": -96, "maxX": -12, "minZ": -6, "maxZ": 46 } }
     ],
     "scale": 2,
     "overlap": 0.95,
