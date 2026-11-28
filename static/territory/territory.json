@@ -25,8 +25,8 @@
         { "name": "唐一琳", "rect": { "minX": -31, "maxX": 23.5, "minZ": -29.5, "maxZ": -6 }, "fence": false },
         { "name": "孙同省", "rect": { "minX": -33, "maxX": 23.5, "minZ": -7.5, "maxZ": 16 }, "fence": false },
         { "name": "朱柏宇", "rect": { "minX": 48.5, "maxX": 77.5, "minZ": -9.5, "maxZ": 16 }, "fence": false },
-        { "name": "洪玉婷", "rect": { "minX": 12, "maxX": 34, "minZ": 28.5, "maxZ": 45 }, "fence": false },
-        { "name": "蔡濠佑", "rect": { "minX": 27, "maxX": 48.5, "minZ": 28.5, "maxZ": 45 }, "fence": false }
+        { "name": "洪玉婷", "rect": { "minX": 12, "maxX": 34, "minZ": 16.5, "maxZ": 28.5 }, "fence": false },
+        { "name": "蔡濠佑", "rect": { "minX": 27, "maxX": 48.5, "minZ": 16.5, "maxZ": 28.5 }, "fence": false }
     ],
     "scale": 2,
     "overlap": 0.95,

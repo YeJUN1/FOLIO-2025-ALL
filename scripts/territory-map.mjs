@@ -22,8 +22,8 @@ const territories = [
     { name: '唐一琳', color: '#ef4444', rect: { x0: -31,   x1: 23.5,  z0: -29.5, z1: -6 },    note: '中部' },
     { name: '孙同省', color: '#eab308', rect: { x0: -33,   x1: 23.5,  z0: -7.5,  z1: 16 },    note: '中部' },
     { name: '朱柏宇', color: '#facc15', rect: { x0: 48.5,  x1: 77.5,  z0: -9.5,  z1: 16 },    note: '东部' },
-    { name: '洪玉婷', color: '#4ade80', rect: { x0: 12,    x1: 34,    z0: 28.5,  z1: 45 },    note: '中南小块' },
-    { name: '蔡濠佑', color: '#f87171', rect: { x0: 27,    x1: 48.5,  z0: 28.5,  z1: 45 },    note: '中南小块' },
+    { name: '洪玉婷', color: '#4ade80', rect: { x0: 12,    x1: 34,    z0: 16.5,  z1: 28.5 },  note: '须翊恒北界外' },
+    { name: '蔡濠佑', color: '#f87171', rect: { x0: 27,    x1: 48.5,  z0: 16.5,  z1: 28.5 },  note: '须翊恒北界外' },
     { name: '须翊恒', color: '#d9c51f', rect: { x0: -13.5, x1: 95.1,  z0: 28.7,  z1: 94.4 },  note: '右下·木栏+门' },
 ]
 
