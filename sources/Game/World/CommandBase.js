@@ -255,7 +255,7 @@ export class CommandBase
         // 打开时才加载 DeepTutor（进入才连，退出即卸载）
         modal?.events.on('opened', () =>
         {
-            const src = this.frame.dataset.src || this.config.deeptutor.url
+            const src = this.config.deeptutor.url
 
             if(src && this.frame.getAttribute('src') !== src)
                 this.frame.setAttribute('src', src)

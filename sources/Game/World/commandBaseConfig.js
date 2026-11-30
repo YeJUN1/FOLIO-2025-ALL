@@ -11,7 +11,8 @@ export const COMMAND_BASE_CONFIG = {
     position: { x: 78.6, z: 41.5 },
     clearRadius: 16,
 
-    // 基地按 Q 后整屏内嵌的 DeepTutor 聊天页（combo 模式在其原生 UI 里选）。
+    // 基地按 Q 后整屏内嵌的 DeepTutor 聊天页（combo 模式锁在其原生 UI 里）。
+    // 默认连本机 `deeptutor start` 起的 3782；换机器/换端口在 .env 里设 VITE_DEEPTUTOR_URL。
     // 进入模态时 CommandBase.js 把 iframe.src 设成这里，关闭时清空。
-    deeptutor: { url: 'http://localhost:3783/chat?embed=combo' },
+    deeptutor: { url: import.meta.env.VITE_DEEPTUTOR_URL || 'http://localhost:3782/chat?embed=combo' },
 }
