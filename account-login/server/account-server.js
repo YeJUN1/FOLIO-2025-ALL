@@ -21,7 +21,7 @@
 //   GET  /api/ping                                       -> { ok, service }（登录界面的状态灯用）
 //   POST /api/progress   Header: Bearer + { progress }    -> { ok }
 // 错误码用名字回给前端（不暴露细节）：username / password / weakPassword / sameAsUsername /
-//   registered / passwordTaken / notRegistered / wrongPassword / locked / ip / auth / server
+//   registered / notRegistered / wrongPassword / locked / ip / auth / server
 
 import http from 'node:http'
 import https from 'node:https'
@@ -139,12 +139,10 @@ try
 
     addMissingColumns()
 
-    // 一个密码只能被一个账号用。交给数据库来保证，两个人同时抢也能拦住。
-    // 用 WHERE 排除空值，老账号没这列的值时不会互相冲突。
-    db.exec(`
-        CREATE UNIQUE INDEX IF NOT EXISTS users_password_print
-            ON users (password_print) WHERE password_print IS NOT NULL;
-    `)
+    // 早先版本限制「一个密码只能被一个账号用」，会拿莫名其妙的「密码已被使用」把注册挡回去
+    // （尤其是朋友之间用同一个简单口令）。现在取消这条限制：老库里的唯一索引一并删掉，
+    // password_print 列只留作记录，不再参与校验。
+    db.exec('DROP INDEX IF EXISTS users_password_print;')
 
     console.log(`🗂  账号数据库已就绪：${DB_FILE}`)
 }
@@ -544,9 +542,6 @@ async function apiRegister(request, response)
 
     const print = passwordPrint(password)
 
-    if(db.prepare('SELECT username FROM users WHERE password_print = ?').get(print))
-        return sendJson(response, 409, { error: 'passwordTaken' })
-
     const salt = crypto.randomBytes(16).toString('hex')
     const passwordHash = await hashPassword(password, salt)
 
@@ -559,11 +554,11 @@ async function apiRegister(request, response)
     }
     catch
     {
-        // 两个人同时抢同一个名字或同一个密码，唯一约束会拦下后来的那个
+        // 两个人同时抢同一个用户名，唯一约束会拦下后来的那个
         if(db.prepare('SELECT username FROM users WHERE username = ?').get(key))
             return sendJson(response, 409, { error: 'registered' })
 
-        return sendJson(response, 409, { error: 'passwordTaken' })
+        return sendJson(response, 500, { error: 'server' })
     }
 
     const token = createSession(key)
