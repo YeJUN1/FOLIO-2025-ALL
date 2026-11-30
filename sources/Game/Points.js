@@ -273,6 +273,10 @@ export class Points
         this.panelElement.addEventListener('click', (event) =>
         {
             event.stopPropagation()
+
+            // 点一下积分面板就把它叠到地图等浮层之上
+            if(this.panelOpen)
+                this.game.bringToFront(this.element)
         })
 
         this.element.addEventListener('keydown', (event) =>
@@ -910,7 +914,16 @@ export class Points
         this.badgeElement.setAttribute('aria-expanded', this.panelOpen ? 'true' : 'false')
 
         if(this.panelOpen)
+        {
+            // 后展开的浮层在上；期间隐藏头顶名牌（与模态共用来源计数）
+            this.game.bringToFront(this.element)
+            this.game.blockNametags('points')
             this.renderPanel()
+        }
+        else
+        {
+            this.game.unblockNametags('points')
+        }
     }
 
     setPane(name)

@@ -118,6 +118,10 @@ export class Modals
         if(!item)
             return
 
+        // 无论立即打开还是排队(pending)，容器都先置顶并隐藏名牌（不等 transitionend，动画被节流时也不卡）
+        this.game.bringToFront(this.element)
+        this.game.blockNametags('modal')
+
         // Already visible => Set pending
         if(this.state === Modals.OPEN || this.state === Modals.OPENING)
         {
@@ -181,6 +185,9 @@ export class Modals
             sound.play(false)
 
         this.element.classList.remove('is-visible')
+
+        // 关闭即刻恢复名牌（pending 重开会马上再隐藏，过渡期一闪无碍）
+        this.game.unblockNametags('modal')
 
         this.state = Modals.CLOSING
         this.current.isOpen = false

@@ -28,7 +28,8 @@ export class Map
     init()
     {
         this.initiated = true
-        
+
+        this.setTerritoryZones()
         this.setLocations()
         this.setPlayer()
         this.setBoats()
@@ -43,6 +44,37 @@ export class Map
         {
             this.update()
         }, 14)
+    }
+
+    /**
+     * 领地色块：半透明填充方框 + 中心人名（无边框、无其他文字）。
+     * 数据与 scripts/territory-map.mjs 登记册保持一致，改范围/配色两处同步。
+     */
+    setTerritoryZones()
+    {
+        for(const zone of Map.TERRITORY_ZONES)
+        {
+            const a = this.worldToMap({ x: zone.rect.minX, z: zone.rect.minZ })
+            const b = this.worldToMap({ x: zone.rect.maxX, z: zone.rect.maxZ })
+
+            const element = document.createElement('div')
+            element.classList.add('territory-zone')
+            element.style.left = `${a.x * 100}%`
+            element.style.top = `${a.y * 100}%`
+            element.style.width = `${(b.x - a.x) * 100}%`
+            element.style.height = `${(b.y - a.y) * 100}%`
+            element.style.background = this.hexToRgba(zone.color, 0.35)
+            element.innerHTML = /* html */`<span class="name">${zone.name}</span>`
+
+            this.element.append(element)
+        }
+    }
+
+    hexToRgba(_hex, _alpha)
+    {
+        const n = parseInt(_hex.slice(1), 16)
+
+        return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${_alpha})`
     }
 
     /**
@@ -287,3 +319,15 @@ export class Map
         }
     }
 }
+
+// 领地色块登记册（与 scripts/territory-map.mjs 一致；世界坐标 x/z ∈ [-96,96]）
+Map.TERRITORY_ZONES = [
+    { name: '舒雯',   color: '#ff80ab', rect: { minX: -96,   maxX: -37.2, minZ: -96,   maxZ: -16.2 } },
+    { name: '须翊恒', color: '#ffd600', rect: { minX: -13.5, maxX: 95.1,  minZ: 28.7,  maxZ: 94.4 } },
+    { name: '唐一琳', color: '#00c853', rect: { minX: 16,    maxX: 86,    minZ: -37,   maxZ: 27.4 } },
+    { name: '丁浩宸', color: '#00e5ff', rect: { minX: -6.5,  maxX: 46.5,  minZ: -73.3, maxZ: -40.3 } },
+    { name: '龚浩翔', color: '#2979ff', rect: { minX: -96,   maxX: -13.5, minZ: 23,    maxZ: 80 } },
+    { name: '陈艾琳', color: '#d500f9', rect: { minX: -96,   maxX: -12,   minZ: -6,    maxZ: 46 } },
+    { name: '黄骁',   color: '#b0bec5', rect: { minX: -94,   maxX: -74,   minZ: 81,    maxZ: 95 } },
+    { name: '叶俊',   color: '#ff1744', rect: { minX: -42,   maxX: 10,    minZ: -8,    maxZ: 22 } },
+]

@@ -10,7 +10,7 @@ import { Account } from '../Account.js'
  * - 进入即开始倒计时，倒计时中离开 → 取消，导弹与警告环消失
  * - 倒计时结束 → 在车辆当前位置引爆，复用爆炸箱的 fireballs（火焰球 + 冲击波，会把车炸飞）
  * - 引爆后延迟片刻把车传送回默认出生点；出生点就在地盘内，于是自动开始下一轮，循环被炸
- * - 登录账号名（用户名或昵称）里含连续的 william（不分大小写）不攻击：在盘内也一直免疫
+ * - 登录账号名（用户名或昵称）命中 .env 的 VITE_MISSILE_IMMUNE 关键词（不分大小写）不攻击：在盘内也一直免疫
  *
  * 参数见 static/territory/territory.json 的 defense 字段
  */
@@ -120,17 +120,21 @@ export class TerritoryDefense
 
     isProtected()
     {
-        // 登录系统回来后，豁免只看「真正登录进来的账号名」——不再从地址栏 ?user= 取，
-        // 否则谁都能敲个 ?user=william 蹭免死，白名单形同虚设
+        // 豁免只看「真正登录进来的账号名」——不从地址栏 ?user= 取，否则谁都能蹭免死
         const user = Account.getInstance()?.user
 
         if(!user)
             return false
 
-        // 用户名或昵称里含连续的 william（不分大小写）即免疫；拆开写 w-i-l-l-i-a-m 不算
+        // 免疫关键词放本机 .env（VITE_MISSILE_IMMUNE，已 gitignore，不入库）；未配置 = 无人豁免
+        const immune = (import.meta.env.VITE_MISSILE_IMMUNE ?? '').toLowerCase()
+
+        if(immune === '')
+            return false
+
         const names = [ user.username, user.nickname ]
 
-        return names.some((name) => typeof name === 'string' && name.toLowerCase().includes('william'))
+        return names.some((name) => typeof name === 'string' && name.toLowerCase().includes(immune))
     }
 
     update()
@@ -145,7 +149,7 @@ export class TerritoryDefense
         if(!this.settings)
             this.setSettings(territory.defense)
 
-        // 账号名含 william → 免疫，永远不攻击
+        // 命中豁免关键词 → 免疫，永远不攻击
         if(this.isProtected())
         {
             if(this.state !== 'idle')

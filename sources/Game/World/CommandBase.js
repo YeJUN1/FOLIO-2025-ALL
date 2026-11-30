@@ -251,7 +251,6 @@ export class CommandBase
         }
 
         const modal = this.game.modals.items.get('commandbase')
-        const nametags = document.querySelector('.js-nametags')
 
         // 打开时才加载 DeepTutor（进入才连，退出即卸载）
         modal?.events.on('opened', () =>
@@ -260,10 +259,6 @@ export class CommandBase
 
             if(src && this.frame.getAttribute('src') !== src)
                 this.frame.setAttribute('src', src)
-
-            // 头顶名牌浮层盖在模态上面挡视野 → 打开时整层隐藏
-            if(nametags)
-                nametags.style.display = 'none'
 
             // 把焦点交给 iframe，玩家可直接在 DeepTutor 里打字
             this.frame.focus()
@@ -274,9 +269,6 @@ export class CommandBase
         {
             this.frame.setAttribute('src', 'about:blank')
             this.frame.blur()
-
-            if(nametags)
-                nametags.style.display = ''
         })
     }
 

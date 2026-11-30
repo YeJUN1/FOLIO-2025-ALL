@@ -83,6 +83,31 @@ export class Game
         this.init()
     }
 
+    /**
+     * 把浮层置顶：后打开/后点击的永远先打开的上面（地图、积分面板共用一个计数器）
+     */
+    bringToFront(_element)
+    {
+        _element.style.zIndex = ++this.uiZ
+    }
+
+    /**
+     * 全屏浮层打开期间隐藏头顶昵称名牌（按来源计数，全部来源解除后才恢复）
+     */
+    blockNametags(_source)
+    {
+        this.nametagsBlockers.add(_source)
+        document.body.classList.add('hide-nametags')
+    }
+
+    unblockNametags(_source)
+    {
+        this.nametagsBlockers.delete(_source)
+
+        if(!this.nametagsBlockers.size)
+            document.body.classList.remove('hide-nametags')
+    }
+
     async init()
     {
         // Setup
@@ -105,6 +130,11 @@ export class Game
         this.notifications = new Notifications()
         this.rayCursor = new RayCursor()
         this.viewport = new Viewport(this.domElement)
+
+        // 浮层叠放计数（bringToFront）与名牌隐藏来源集合（blockNametags）
+        this.uiZ = 100
+        this.nametagsBlockers = new Set()
+
         this.modals = new Modals()
         this.menu = new Menu()
         this.rendering = new Rendering()
