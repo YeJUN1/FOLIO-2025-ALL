@@ -324,8 +324,8 @@ export class Map
 Map.TERRITORY_ZONES = [
     { name: '舒雯',   color: '#ff80ab', rect: { minX: -96,   maxX: -37.2, minZ: -96,   maxZ: -16.2 } },
     { name: '须翊恒', color: '#ffd600', rect: { minX: -13.5, maxX: 95.1,  minZ: 28.7,  maxZ: 94.4 } },
-    { name: '唐一琳', color: '#00c853', rect: { minX: 16,    maxX: 86,    minZ: -37,   maxZ: 27.4 } },
-    { name: '丁浩宸', color: '#00e5ff', rect: { minX: -6.5,  maxX: 46.5,  minZ: -73.3, maxZ: -40.3 } },
+    { name: '唐一琳', color: '#00e5ff', rect: { minX: 16,    maxX: 86,    minZ: -37,   maxZ: 27.4 } },
+    { name: '丁浩宸', color: '#00c853', rect: { minX: -6.5,  maxX: 46.5,  minZ: -73.3, maxZ: -40.3 } },
     { name: '龚浩翔', color: '#2979ff', rect: { minX: -96,   maxX: -13.5, minZ: 23,    maxZ: 80 } },
     { name: '陈艾琳', color: '#d500f9', rect: { minX: -96,   maxX: -12,   minZ: -6,    maxZ: 46 } },
     { name: '黄骁',   color: '#b0bec5', rect: { minX: -94,   maxX: -74,   minZ: 81,    maxZ: 95 } },

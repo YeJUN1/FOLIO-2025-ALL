@@ -16,8 +16,8 @@ const IMG = 1024          // 底图分辨率
 const territories = [
     { name: '舒雯',   color: '#ff80ab', rect: { x0: -96,   x1: -37.2, z0: -96,   z1: -16.2 } },
     { name: '须翊恒', color: '#ffd600', rect: { x0: -13.5, x1: 95.1,  z0: 28.7,  z1: 94.4 } },
-    { name: '唐一琳', color: '#00c853', rect: { x0: 16,    x1: 86,    z0: -37,   z1: 27.4 } },
-    { name: '丁浩宸', color: '#00e5ff', rect: { x0: -6.5,  x1: 46.5,  z0: -73.3, z1: -40.3 } },
+    { name: '唐一琳', color: '#00e5ff', rect: { x0: 16,    x1: 86,    z0: -37,   z1: 27.4 } },
+    { name: '丁浩宸', color: '#00c853', rect: { x0: -6.5,  x1: 46.5,  z0: -73.3, z1: -40.3 } },
     { name: '龚浩翔', color: '#2979ff', rect: { x0: -96,   x1: -13.5, z0: 23,    z1: 80 } },
     { name: '陈艾琳', color: '#d500f9', rect: { x0: -96,   x1: -12,   z0: -6,    z1: 46 } },
     { name: '黄骁',   color: '#b0bec5', rect: { x0: -94,   x1: -74,   z0: 81,    z1: 95 } },
