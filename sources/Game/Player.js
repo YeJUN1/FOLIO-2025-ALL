@@ -35,6 +35,7 @@ export class Player
         this.accelerating = 0
         this.steering = 0
         this.boosting = 0
+        this.turbo = 0
         this.braking = 0
         this.suspensions = ['low', 'low', 'low', 'low']
 
@@ -245,6 +246,8 @@ export class Player
             { name: 'backward',              categories: [ 'wandering', 'racing', 'cinematic' ], keys: [ 'Keyboard.ArrowDown', 'Keyboard.KeyS', 'Gamepad.down', 'Gamepad.l2' ] },
             { name: 'left',                  categories: [ 'wandering', 'racing', 'cinematic' ], keys: [ 'Keyboard.ArrowLeft', 'Keyboard.KeyA', 'Gamepad.left' ] },
             { name: 'boost',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.ShiftLeft', 'Keyboard.ShiftRight', 'Gamepad.circle' ] },
+            // 比 Shift 更猛的加速：Z 键
+            { name: 'turbo',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.KeyZ' ] },
             { name: 'brake',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.KeyB', 'Keyboard.ControlLeft', 'Gamepad.square' ] },
             { name: 'respawn',               categories: [ 'wandering',                       ], keys: [ 'Keyboard.KeyR', 'Gamepad.select' ] },
             { name: 'suspensions',           categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.Numpad5', 'Keyboard.Space', 'Gamepad.triangle' ] },
@@ -757,6 +760,7 @@ export class Player
         this.accelerating = 0
         this.steering = 0
         this.boosting = 0
+        this.turbo = 0
         this.braking = 0
         this.state = Player.STATE_DEFAULT
         this.game.inputs.filters.clear()
@@ -881,6 +885,7 @@ export class Player
         this.accelerating = 0
         this.steering = 0
         this.boosting = 0
+        this.turbo = 0
         this.braking = 0
 
         if(this.state !== Player.STATE_DEFAULT)
@@ -905,6 +910,10 @@ export class Player
          */
         if(this.game.inputs.actions.get('boost').active)
             this.boosting = 1
+
+        // 更猛的加速键只在往前开的时候生效（倒车不给推力）
+        if(this.game.inputs.actions.get('turbo').active && this.accelerating > 0)
+            this.turbo = 1
 
         /**
          * Braking
@@ -973,7 +982,7 @@ export class Player
         this.game.view.focusPoint.trackedPosition.copy(this.position)
 
         // View > Speed lines
-        if(this.boosting && this.accelerating && vehicle.speed > 15)
+        if((this.boosting || this.turbo) && this.accelerating && vehicle.speed > 15)
             this.game.view.speedLines.strength = 1
         else
             this.game.view.speedLines.strength = 0

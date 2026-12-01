@@ -532,14 +532,14 @@ export class VisualVehicle
         }
 
         // Boost trails
-        const trailAlpha = physicalVehicle.goingForward && this.game.player.boosting && this.game.player.accelerating > 0 ? 1 : 0
+        const trailAlpha = physicalVehicle.goingForward && (this.game.player.boosting || this.game.player.turbo) && this.game.player.accelerating > 0 ? 1 : 0
         this.boostTrails.leftReference.getWorldPosition(this.boostTrails.left.position)
         this.boostTrails.left.alpha = trailAlpha
         this.boostTrails.rightReference.getWorldPosition(this.boostTrails.right.position)
         this.boostTrails.right.alpha = trailAlpha
 
         // Boost animation
-        this.boostAnimation.mix += (this.game.player.boosting ? 1 : - 1) * this.game.ticker.deltaScaled * this.boostAnimation.speed
+        this.boostAnimation.mix += ((this.game.player.boosting || this.game.player.turbo) ? 1 : - 1) * this.game.ticker.deltaScaled * this.boostAnimation.speed
         this.boostAnimation.mix = clamp(this.boostAnimation.mix, 0, 1)
         // this.boostAnimation.mixUniform.value = remapClamp(this.boostAnimation.mix, 0, 0.2, 0, 1)
         this.boostAnimation.mixUniform.value = 1 - Math.pow(1 - this.boostAnimation.mix, 7)

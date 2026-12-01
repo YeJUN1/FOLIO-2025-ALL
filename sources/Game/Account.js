@@ -562,6 +562,10 @@ export class Account
         if(intro && this.introWasVisible.label)
             intro.label.visible = true
 
+        // 登录完成就直接跳过"按任意键开始"的揭示停顿，否则会停在黑幕前
+        if(this.game?.reveal && this.game.reveal.step === 0)
+            this.game.inputs?.events.trigger('introStart')
+
         document.body.classList.remove('is-account-gated')
 
         if(this.worldShell)
@@ -656,8 +660,19 @@ export class Account
         const path = this.mode === 'register' ? '/api/register' : '/api/login'
 
         this.setBusy(true)
-        const result = await this.request(path, { body: { username, password } })
-        this.setBusy(false)
+
+        // 用 finally 兜住：请求中途出任何岔子都要把按钮放开，
+        // 否则 busy 卡在 true，后面再点就没反应了（看起来像"注册不了"）
+        let result
+
+        try
+        {
+            result = await this.request(path, { body: { username, password } })
+        }
+        finally
+        {
+            this.setBusy(false)
+        }
 
         if(!result.ok)
         {
@@ -667,16 +682,18 @@ export class Account
             if(result.error === 'network' || result.error === 'server')
                 this.probeService()
 
-            // 这个名字还没人注册，顺手把人引到"注册"那一栏
+            // 这个名字还没人注册，顺手把人引到"注册"那一栏。
+            // 这里不报红：报红会让人以为"注册失败了"，其实只是"还没注册，接着走下一步"
             if(result.error === 'notRegistered' && this.mode === 'login')
             {
                 const keepPassword = this.ui.password.value
 
                 this.setMode('register')
-                this.setError(ERROR_TEXT.notRegistered, this.ui.username)
+                this.setStatus('No account with this username yet — type the same password again below, then press "Create account".')
                 this.ui.username.value = username
                 this.ui.password.value = keepPassword
-                this.ui.username?.focus()
+                this.ui.confirm.value = ''
+                this.ui.confirm?.focus()
             }
 
             return

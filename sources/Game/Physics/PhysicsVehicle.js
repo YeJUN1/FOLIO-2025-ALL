@@ -16,6 +16,9 @@ export class PhysicsVehicle
         this.boostMultiplier = 2
         this.topSpeed = 5
         this.topSpeedBoost = 40
+        // Z 键的超级加速：比 Shift 更高极速、更大推力
+        this.topSpeedTurbo = 800
+        this.turboForce = 12
         this.brakeAmplitude = 35
         this.idleBrake = 0.06
         this.reverseBrake = 0.4
@@ -460,9 +463,10 @@ export class PhysicsVehicle
     updatePrePhysics()
     {
         // Engine force
-        const topSpeed = lerp(this.topSpeed, this.topSpeedBoost, this.game.player.boosting)
+        const turbo = this.game.player.turbo
+        const topSpeed = turbo ? this.topSpeedTurbo : lerp(this.topSpeed, this.topSpeedBoost, this.game.player.boosting)
         const overflowSpeed = Math.max(0, this.speed - topSpeed)
-        let engineForce = (this.game.player.accelerating * (1 + this.game.player.boosting * this.boostMultiplier)) * this.engineForceAmplitude / (1 + overflowSpeed) * this.game.ticker.deltaScaled
+        let engineForce = (this.game.player.accelerating * (1 + this.game.player.boosting * this.boostMultiplier + turbo * this.turboForce)) * this.engineForceAmplitude / (1 + overflowSpeed) * this.game.ticker.deltaScaled
 
         // Brake
         let brake = this.game.player.braking

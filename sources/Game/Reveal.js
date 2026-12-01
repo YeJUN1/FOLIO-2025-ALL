@@ -118,7 +118,8 @@ export class Reveal
                     this.game.world.cherryTrees.leaves.seeThroughMultiplier = 0.5
 
                 // Click
-                if(location.hash.match(/skip/i))
+                // 已经登录（门禁已放开）就不必再停在"按任意键开始"，直接播放揭示
+                if(location.hash.match(/skip/i) || (this.game.account && !this.game.account.gated))
                 {
                     this.updateStep(1)
                 }
