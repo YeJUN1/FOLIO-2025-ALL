@@ -1,5 +1,6 @@
 import gsap from 'gsap'
 import { clamp } from 'three/src/math/MathUtils.js'
+import { Account } from './Account.js'
 import { Game } from './Game.js'
 import { STORAGE_KEY, TIERS, getTier } from './PointsConfig.js'
 import { I18n } from './I18n.js'
@@ -15,13 +16,13 @@ const TIER_ICONS = {
 }
 
 /**
- * 积分系统（交易版）
+ * 积分系统（账号统一版）
  *
- * 积分不再由驾驶行为产生，只有一种流转方式：玩家之间点对点转账。
- * - 余额由多人服务端托管（multiplayer/server.js），客户端只做展示与发起请求
- * - 每个 uuid 首次上线由服务端发放 1000 分
- * - 面板四个页签：Overview / Rankings / Ledger / Transfer
- * - 本地只缓存余额快照与流水，用于离线展示
+ * 账号就是积分账户：余额、流水、排行榜全部存在账号服务（account-login/server）的 SQLite 里。
+ * - 必须登录后才能用；新账号 0 分起步，只有管理员能加分
+ * - 玩家之间按用户名转账，对方不在线也能收
+ * - 多人服务（multiplayer/server.js）只同步在线状态，余额变化时推一条 pointsUpdated
+ * - 旧的 localStorage 积分（folioPoints / folioNickname）不再读取，进游戏时清掉
  */
 export class Points
 {
@@ -31,8 +32,15 @@ export class Points
     {
         this.game = Game.getInstance()
 
-        this.state = this.loadState()
-        this.nickname = this.loadNickname()
+        // 余额 / 流水 / 排行榜都从账号服务拉，本地只留本次会话的统计
+        this.state = this.defaultState()
+        this.nickname = ''
+        this.username = ''
+        this.account = null
+        this.pointsReady = false
+        this.ranking = []
+        this.onlineUsernames = new Set()
+        this.presenceSignature = ''
         this.online = { players: [], rank: 0, count: 0 }
         this.session = { start: Date.now(), sent: 0, received: 0, count: 0 }
         this.displayedBalance = this.state.balance
@@ -42,25 +50,32 @@ export class Points
         this.presenceTimer = 0
         this.hudTimer = 0
         this.rankNotifyAt = 0
-        this.editingNickname = false
-        this.selectedPeer = null
+        this.targetUsername = ''
         this.transferAmount = ''
         this.transferPending = false
-        this.transferTimeout = null
         this.transferStatus = { text: '', type: '' }
         this.mintAmount = ''
         this.mintPending = false
-        this.mintTimeout = null
         this.mintStatus = { text: '', type: '' }
         this.isAdmin = false
-        this.mintTarget = 'self'
-        this.transferSignature = ''
+        this.mintTarget = ''
         this.ledgerFilter = 'all'
         this.focusMint = false
+        this.refreshTimer = null
+
+        // 旧版本的本地积分作废，不再读取
+        try
+        {
+            localStorage.removeItem(STORAGE_KEY)
+            localStorage.removeItem('folioNickname')
+        }
+        catch
+        {
+            // 清不掉也不影响
+        }
 
         this.setSounds()
         this.setElement()
-        this.setNetwork()
         this.refreshStatus()
         this.renderPanel()
 
@@ -78,14 +93,11 @@ export class Points
             this.update()
         }, 11)
 
-        window.addEventListener('visibilitychange', () =>
-        {
-            if(document.visibilityState === 'hidden')
-                this.save()
-        })
+        // 游戏比登录先建起来，这里等账号就绪后再连服务
+        this.waitForLogin()
     }
 
-    // ---- 存档 ----
+    // ---- 存档（只留本次会话统计，余额不落本地） ----
 
     defaultState()
     {
@@ -100,57 +112,6 @@ export class Points
                 receivedVolume: 0,
             },
         }
-    }
-
-    loadState()
-    {
-        const defaults = this.defaultState()
-
-        try
-        {
-            const raw = localStorage.getItem(STORAGE_KEY)
-            const parsed = raw ? JSON.parse(raw) : null
-
-            if(!parsed || typeof parsed !== 'object')
-                return defaults
-
-            return {
-                ...defaults,
-                ...parsed,
-                publicLedger: Array.isArray(parsed.publicLedger) ? parsed.publicLedger.slice(0, 100) : [],
-                stats: { ...defaults.stats, ...(parsed.stats || {}) },
-            }
-        }
-        catch
-        {
-            return defaults
-        }
-    }
-
-    save()
-    {
-        try
-        {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state))
-        }
-        catch
-        {
-            // 存储不可用时忽略
-        }
-    }
-
-    requestSave()
-    {
-        if(this.saveScheduled)
-            return
-
-        this.saveScheduled = true
-
-        window.setTimeout(() =>
-        {
-            this.saveScheduled = false
-            this.save()
-        }, 500)
     }
 
     // ---- 音效 ----
@@ -286,20 +247,43 @@ export class Points
         })
     }
 
-    // ---- 多人 ----
+    // ---- 账号与网络 ----
 
-    loadNickname()
+    // 游戏比登录先建起来：等 Account 拿到 token 和 user 再开始同步
+    waitForLogin()
     {
-        let nickname = localStorage.getItem('folioNickname')
+        const account = Account.getInstance()
 
-        if(!nickname)
+        if(!account || !account.getToken() || !account.user)
         {
-            const uuid = this.game.server?.uuid || Math.random().toString(16).slice(2)
-            nickname = `Racer-${uuid.slice(0, 4).toUpperCase()}`
-            localStorage.setItem('folioNickname', nickname)
+            window.setTimeout(() => this.waitForLogin(), 300)
+            return
         }
 
-        return nickname
+        this.startSession(account)
+    }
+
+    startSession(account)
+    {
+        this.account = account
+        this.username = account.user.username
+        this.nickname = account.user.nickname || account.user.username
+        this.isAdmin = account.user.role === 'admin'
+        this.pointsReady = true
+
+        this.setNetwork()
+        this.refreshPoints()
+        this.refreshLeaderboard()
+
+        // WS 只在余额变化时推通知；再兜一个低频轮询，防止漏消息
+        this.refreshTimer = window.setInterval(() =>
+        {
+            this.refreshPoints()
+            this.refreshLeaderboard()
+        }, 15000)
+
+        if(this.panelOpen)
+            this.renderPanel()
     }
 
     setNetwork()
@@ -309,19 +293,21 @@ export class Points
         if(!server)
             return
 
-        // 多人连接不依赖开场流程，进游戏即可开始同步
         server.start()
 
         server.events.on('connected', () =>
         {
             this.sendPresence()
+            this.refreshPoints()
+            this.refreshLeaderboard()
         })
 
         server.events.on('disconnected', () =>
         {
+            this.onlineUsernames.clear()
             this.online.players = []
-            this.online.rank = 0
-            this.online.count = 0
+            this.online.count = this.ranking.length
+            this.presenceSignature = ''
             this.renderRankBadge()
 
             if(this.panelOpen)
@@ -340,45 +326,95 @@ export class Points
             return
 
         if(data.type === 'welcome')
-            this.onWelcome(data)
-        else if(data.type === 'ledger')
-            this.onLedger(data)
-        else if(data.type === 'ranking')
-            this.onRanking(data)
-        else if(data.type === 'transfer')
-            this.onTransferResult(data)
-        else if(data.type === 'transferIn')
-            this.onTransferIn(data)
-        else if(data.type === 'mint')
-            this.onMintResult(data)
-        else if(data.type === 'mintIn')
-            this.onMintIn(data)
+            this.onPresence({ players: data.players, count: data.count })
+        else if(data.type === 'presence')
+            this.onPresence(data)
+        else if(data.type === 'pointsUpdated')
+            this.onPointsUpdated(data)
     }
 
-    onWelcome(data)
+    // 在线状态：只更新「谁在线」，余额与排名仍以账号库为准
+    onPresence(data)
     {
-        const firstSync = !this.state.synced
+        const players = Array.isArray(data.players) ? data.players : []
+        const signature = players.map((player) => player.username).sort().join(',')
 
-        this.isAdmin = !!data.admin
+        this.online.players = players
+        this.onlineUsernames = new Set(players.map((player) => player.username))
+        this.online.count = this.ranking.length
+
+        if(signature !== this.presenceSignature)
+        {
+            this.presenceSignature = signature
+
+            if(this.panelOpen)
+                this.renderPaneOnly(this.activePane)
+        }
+
+        this.renderRankBadge()
+    }
+
+    // 账号服务改完账，多人服务广播过来：当事人（和管理员）去刷新
+    onPointsUpdated(data)
+    {
+        const usernames = Array.isArray(data.usernames) ? data.usernames : []
+
+        if(usernames.length && !usernames.includes(this.username) && !this.isAdmin)
+            return
+
+        this.refreshPoints()
+        this.refreshLeaderboard()
+    }
+
+    async refreshPoints()
+    {
+        if(!this.account)
+            return
+
+        const result = await this.account.request('/api/points')
+
+        if(!result.ok || !result.data)
+            return
+
+        const data = result.data
+
+        if(data.user)
+        {
+            if(typeof data.user.nickname === 'string')
+                this.nickname = data.user.nickname
+
+            this.isAdmin = data.user.role === 'admin'
+        }
+
+        this.state.publicLedger = Array.isArray(data.ledger) ? data.ledger.slice(0, 100) : []
         this.applyBalance(data.balance)
 
-        if(firstSync && typeof data.initial === 'number')
-            this.showFloat(I18n.t('points.welcome', { amount: data.initial.toLocaleString('en-US') }))
-
-        this.sendPresence()
-
         if(this.panelOpen)
-            this.renderPanel()
+            this.renderPaneOnly(this.activePane)
     }
 
-    onLedger(data)
+    async refreshLeaderboard()
     {
-        this.state.publicLedger = Array.isArray(data.entries) ? data.entries.slice(0, 100) : []
-        this.requestSave()
+        if(!this.account)
+            return
 
-        // 流水页签实时刷新
-        if(this.panelOpen && this.activePane === 'ledger')
-            this.renderPaneOnly('ledger')
+        const result = await this.account.request('/api/points/leaderboard')
+
+        if(!result.ok || !result.data)
+            return
+
+        const players = Array.isArray(result.data.players) ? result.data.players : []
+        const previousRank = this.online.rank
+
+        this.ranking = players
+        this.online.count = Number.isFinite(result.data.count) ? result.data.count : players.length
+        this.online.rank = result.data.me ? result.data.me.rank : 0
+
+        this.renderRankBadge()
+        this.notifyRankChange(previousRank, this.online.rank)
+
+        if(this.panelOpen && this.activePane !== 'transfer')
+            this.renderPaneOnly(this.activePane)
     }
 
     sendPresence()
@@ -393,53 +429,11 @@ export class Points
 
         server.send({
             type: 'score',
-            name: this.nickname,
             tier: tier.name,
             level: index + 1,
             speed: vehicle ? vehicle.xzSpeed : 0,
             position: vehicle ? { x: vehicle.position.x, z: vehicle.position.z } : { x: 0, z: 0 },
         })
-    }
-
-    onRanking(data)
-    {
-        this.online.players = Array.isArray(data.players) ? data.players : []
-        this.online.count = Number.isFinite(data.count) ? data.count : this.online.players.length
-
-        const uuid = this.game.server?.uuid
-        const mine = uuid ? this.online.players.find((player) => player.uuid === uuid) : null
-        const previousRank = this.online.rank
-        this.online.rank = mine ? mine.rank : 0
-
-        // 服务端余额是唯一权威
-        if(mine && Number.isFinite(mine.balance))
-            this.applyBalance(mine.balance)
-
-        this.renderRankBadge()
-        this.notifyRankChange(previousRank, this.online.rank)
-
-        if(this.panelOpen && !this.editingNickname)
-        {
-            if(this.activePane === 'transfer')
-            {
-                // 不要打断正在填写/选择的转账或加分表单
-                if(!this.transferPending && !this.transferAmount && !this.selectedPeer && !this.mintAmount && !this.mintPending)
-                {
-                    const signature = this.online.players.map((player) => player.uuid).sort().join(',')
-
-                    if(signature !== this.transferSignature)
-                    {
-                        this.transferSignature = signature
-                        this.renderPaneOnly('transfer')
-                    }
-                }
-            }
-            else if(this.activePane === 'overview' || this.activePane === 'rankings')
-            {
-                // 只刷新会随排名变化的内容；Ledger 由流水事件驱动，避免覆盖导出按钮反馈
-                this.renderPaneOnly(this.activePane)
-            }
-        }
     }
 
     notifyRankChange(previous, current)
@@ -475,21 +469,14 @@ export class Points
 
     // ---- 转账 ----
 
-    sendTransfer()
+    async sendTransfer()
     {
-        if(this.transferPending)
+        if(this.transferPending || !this.account)
             return
 
-        const server = this.game.server
+        const target = this.targetUsername.trim()
 
-        if(!server || !server.connected)
-        {
-            this.setTransferStatus(I18n.t('points.serverOfflineTransfer'), 'error')
-            this.updateTransferButton()
-            return
-        }
-
-        if(!this.selectedPeer)
+        if(!target)
         {
             this.setTransferStatus(I18n.t('points.pickPlayer'), 'error')
             return
@@ -510,48 +497,29 @@ export class Points
         }
 
         this.transferPending = true
-        this.setTransferStatus(I18n.t('points.sending', { amount: amount.toLocaleString('en-US'), name: this.selectedPeer.name }), 'pending')
+        this.setTransferStatus(I18n.t('points.sending', { amount: amount.toLocaleString('en-US'), name: target }), 'pending')
         this.updateTransferButton()
 
-        clearTimeout(this.transferTimeout)
-        this.transferTimeout = window.setTimeout(() =>
-        {
-            if(!this.transferPending)
-                return
+        const result = await this.account.request('/api/points/transfer', { body: { to: target, amount } })
 
-            this.transferPending = false
-            this.setTransferStatus(I18n.t('points.noResponse'), 'error')
-            this.updateTransferButton()
-        }, 6000)
-
-        server.send({
-            type: 'transfer',
-            to: this.selectedPeer.uuid,
-            amount,
-            name: this.nickname,
-        })
-    }
-
-    onTransferResult(data)
-    {
-        clearTimeout(this.transferTimeout)
         this.transferPending = false
 
-        const amount = Math.max(0, Math.round(Number(data.amount) || 0))
-
-        if(!data.ok)
+        if(!result.ok)
         {
-            this.setTransferStatus(transferReason(data.reason), 'error')
+            this.setTransferStatus(transferReason(result.error), 'error')
             this.updateTransferButton()
             return
         }
 
-        const peer = data.peer && typeof data.peer.name === 'string' ? data.peer : this.selectedPeer
-        const name = peer?.name || I18n.t('points.player')
-        const balance = Number.isFinite(data.balance) ? data.balance : this.state.balance
+        const peerName = result.data.peer?.name || target
+        const balance = Number.isFinite(result.data.balance) ? result.data.balance : this.state.balance
 
         this.transferAmount = ''
-        this.transferStatus = { text: I18n.t('points.sent', { amount: amount.toLocaleString('en-US'), name }), type: 'success' }
+        this.targetUsername = ''
+        this.transferStatus = {
+            text: I18n.t('points.sent', { amount: amount.toLocaleString('en-US'), name: peerName }),
+            type: 'success',
+        }
 
         this.session.sent += amount
         this.session.count++
@@ -561,55 +529,22 @@ export class Points
         this.applyBalance(balance)
 
         this.sounds.gain.play()
-        this.showFloat(`-${amount.toLocaleString('en-US')} → ${name}`)
+        this.showFloat(`-${amount.toLocaleString('en-US')} → ${peerName}`)
         this.showFlow(-amount)
 
-        if(this.panelOpen)
-            this.renderPanel()
-    }
-
-    onTransferIn(data)
-    {
-        const amount = Math.max(0, Math.round(Number(data.amount) || 0))
-
-        if(amount <= 0)
-            return
-
-        const name = data.from && typeof data.from.name === 'string' ? data.from.name : I18n.t('points.player')
-        const balance = Number.isFinite(data.balance) ? data.balance : this.state.balance + amount
-
-        this.session.received += amount
-        this.session.count++
-        this.state.stats.received++
-        this.state.stats.receivedVolume += amount
-
-        this.applyBalance(balance)
-
-        this.sounds.gain.play()
-        this.showFloat(I18n.t('points.received', { amount: amount.toLocaleString('en-US'), name }))
-        this.showFlow(amount)
-
-        this.game.notifications?.show(/* html */`
-            <div class="top"><div class="title">${I18n.t('points.receivedTitle')}</div></div>
-            <div class="bottom"><div class="description">${I18n.t('points.received', { amount: amount.toLocaleString('en-US'), name: escapeHtml(name) })}</div></div>
-        `, '', 3)
+        this.refreshPoints()
+        this.refreshLeaderboard()
 
         if(this.panelOpen)
             this.renderPanel()
     }
 
-    sendMint()
+    // ---- 管理员加分 ----
+
+    async sendMint()
     {
-        if(this.mintPending)
+        if(this.mintPending || !this.account)
             return
-
-        const server = this.game.server
-
-        if(!server || !server.connected)
-        {
-            this.setMintStatus(I18n.t('points.serverOfflineMint'), 'error')
-            return
-        }
 
         const amount = Math.round(Number(this.mintAmount))
 
@@ -623,37 +558,18 @@ export class Points
         this.setMintStatus(I18n.t('points.adding', { amount: amount.toLocaleString('en-US') }), 'pending')
         this.updateMintButton()
 
-        clearTimeout(this.mintTimeout)
-        this.mintTimeout = window.setTimeout(() =>
-        {
-            if(!this.mintPending)
-                return
+        const target = this.mintTarget.trim()
+        const result = await this.account.request('/api/points/mint', {
+            body: target ? { to: target, amount } : { amount },
+        })
 
-            this.mintPending = false
-            this.setMintStatus(I18n.t('points.noResponse'), 'error')
-            this.updateMintButton()
-        }, 6000)
-
-        const target = this.mintTarget && this.mintTarget !== 'self' ? this.mintTarget : server.uuid
-
-        server.send({ type: 'mint', amount, to: target, name: this.nickname })
-    }
-
-    onMintResult(data)
-    {
-        clearTimeout(this.mintTimeout)
         this.mintPending = false
 
-        const amount = Math.max(0, Math.round(Number(data.amount) || 0))
-
-        if(!data.ok)
+        if(!result.ok)
         {
-            const key = data.reason === 'amount'
-                ? 'points.invalidAmount'
-                : data.reason === 'forbidden'
-                    ? 'points.forbidden'
-                    : data.reason === 'offline'
-                        ? 'points.reason.offline'
+            const key = result.error === 'amount' ? 'points.invalidAmount'
+                : result.error === 'forbidden' ? 'points.forbidden'
+                    : result.error === 'notRegistered' ? 'points.reason.notRegistered'
                         : 'points.mintFailed'
 
             this.setMintStatus(I18n.t(key), 'error')
@@ -661,9 +577,9 @@ export class Points
             return
         }
 
-        const targetUuid = data.target?.uuid
-        const isSelf = !targetUuid || targetUuid === this.game.server?.uuid
-        const name = data.target?.name || I18n.t('points.player')
+        const data = result.data
+        const isSelf = !!data.self
+        const name = data.target?.name || target || this.nickname
 
         this.mintAmount = ''
         this.mintStatus = {
@@ -689,35 +605,8 @@ export class Points
         }
 
         this.sounds.gain.play()
-
-        if(this.panelOpen)
-            this.renderPanel()
-    }
-
-    onMintIn(data)
-    {
-        const amount = Math.max(0, Math.round(Number(data.amount) || 0))
-
-        if(amount <= 0)
-            return
-
-        const name = data.from && typeof data.from.name === 'string' ? data.from.name : I18n.t('points.player')
-        const balance = Number.isFinite(data.balance) ? data.balance : this.state.balance + amount
-
-        this.session.received += amount
-        this.session.count++
-        this.state.stats.received++
-        this.state.stats.receivedVolume += amount
-
-        this.applyBalance(balance)
-        this.sounds.gain.play()
-        this.showFloat(I18n.t('points.received', { amount: amount.toLocaleString('en-US'), name }))
-        this.showFlow(amount)
-
-        this.game.notifications?.show(/* html */`
-            <div class="top"><div class="title">${I18n.t('points.adminGiftTitle')}</div></div>
-            <div class="bottom"><div class="description">${I18n.t('points.adminGift', { amount: amount.toLocaleString('en-US'), name: escapeHtml(name) })}</div></div>
-        `, '', 3)
+        this.refreshPoints()
+        this.refreshLeaderboard()
 
         if(this.panelOpen)
             this.renderPanel()
@@ -759,8 +648,7 @@ export class Points
         if(!this.buttonElement?.isConnected)
             return
 
-        const connected = !!this.game.server?.connected
-        const disabled = !connected || !this.selectedPeer || this.transferPending
+        const disabled = !this.account || !this.targetUsername.trim() || this.transferPending
 
         this.buttonElement.disabled = disabled
         this.buttonElement.textContent = I18n.t(this.transferPending ? 'points.sendingButton' : 'points.send')
@@ -783,7 +671,6 @@ export class Points
 
         this.state.balance = next
         this.state.synced = true
-        this.requestSave()
 
         const { index } = getTier(next)
 
@@ -940,7 +827,7 @@ export class Points
         {
             const pane = this.paneElements.find((element) => element.dataset.pane === this.activePane)
 
-            if(pane && !(this.activePane === 'rankings' && this.editingNickname))
+            if(pane)
                 this.renderPane(pane)
         }
     }
@@ -988,7 +875,7 @@ export class Points
                 <div class="cell"><span class="label">${I18n.t('points.transfers')}</span><span class="val">${stats.sent + stats.received}</span></div>
                 <div class="cell"><span class="label">${I18n.t('points.sentLabel')}</span><span class="val">${stats.sentVolume.toLocaleString('en-US')}</span></div>
                 <div class="cell"><span class="label">${I18n.t('points.receivedLabel')}</span><span class="val">${stats.receivedVolume.toLocaleString('en-US')}</span></div>
-                <div class="cell"><span class="label">${I18n.t('points.online')}</span><span class="val">${this.online.count}</span></div>
+                <div class="cell"><span class="label">${I18n.t('points.online')}</span><span class="val">${this.onlineUsernames.size}</span></div>
                 <div class="cell"><span class="label">${I18n.t('points.yourRank')}</span><span class="val">${this.online.rank ? `#${this.online.rank}` : '—'}</span></div>
             </div>
             <div class="transfer-note">${I18n.t('points.overviewNote')}</div>
@@ -997,16 +884,16 @@ export class Points
 
     filteredLedger()
     {
-        const uuid = this.game.server?.uuid
+        const username = this.username
         const entries = this.state.publicLedger || []
 
         return entries.filter((entry) =>
         {
             if(this.ledgerFilter === 'in')
-                return entry.to?.uuid === uuid
+                return entry.to?.username === username
 
             if(this.ledgerFilter === 'out')
-                return entry.kind !== 'mint' && entry.from?.uuid === uuid
+                return entry.kind !== 'mint' && entry.from?.username === username
 
             return true
         })
@@ -1016,7 +903,7 @@ export class Points
     {
         const all = this.state.publicLedger || []
         const ledger = this.filteredLedger()
-        const uuid = this.game.server?.uuid
+        const username = this.username
         const filtersHtml = /* html */`
             <div class="ledger-filters">
                 ${[ 'all', 'in', 'out' ].map((key) => /* html */`
@@ -1055,9 +942,9 @@ export class Points
                     const from = escapeHtml(entry.from?.name || I18n.t('points.player'))
                     const to = escapeHtml(entry.to?.name || I18n.t('points.player'))
                     const amount = Math.max(0, Math.round(Number(entry.amount) || 0))
-                    const mine = entry.from?.uuid === uuid || entry.to?.uuid === uuid
+                    const mine = entry.from?.username === username || entry.to?.username === username
                     const label = isMint
-                        ? (entry.from?.uuid === entry.to?.uuid
+                        ? (entry.from?.username === entry.to?.username
                             ? `${from} · ${I18n.t('points.ledgerAdded')}`
                             : `${from} → ${to} · ${I18n.t('points.ledgerAdded')}`)
                         : `${from} → ${to}`
@@ -1156,46 +1043,18 @@ export class Points
 
     renderTransfer(pane)
     {
-        const server = this.game.server
-        const connected = !!server?.connected
-        const uuid = server?.uuid
-        const others = connected
-            ? this.online.players.filter((player) => player.uuid !== uuid)
-            : []
+        const others = this.online.players.filter((player) => player.username !== this.username)
 
-        if(!connected)
-        {
-            pane.innerHTML = /* html */`
-                <div class="online-empty">
-                    ${I18n.t('points.multiplayerOffline')}
-                    <span>${I18n.t('points.transferOfflineHint')}</span>
-                </div>
-            `
-            this.statusElement = null
-            this.buttonElement = null
-            return
-        }
-
-        const selectedUuid = this.selectedPeer?.uuid || null
-
-        if(selectedUuid && !others.some((player) => player.uuid === selectedUuid))
-            this.selectedPeer = null
-
-        if(this.mintTarget !== 'self' && !others.some((player) => player.uuid === this.mintTarget))
-            this.mintTarget = 'self'
-
-        const rowsHtml = others.length
-            ? others.map((player) => /* html */`
-                <div class="transfer-player ${player.uuid === selectedUuid ? 'is-selected' : ''}" data-uuid="${escapeHtml(player.uuid)}" data-name="${escapeHtml(player.name)}">
+        const rowsHtml = others.map((player) => /* html */`
+                <div class="transfer-player" data-username="${escapeHtml(player.username)}" data-name="${escapeHtml(player.name)}">
                     <span class="name">${escapeHtml(player.name)}</span>
                     <span class="tier" style="color: ${tierColor(player.tier)}">${tierIcon(player.tier)}<span class="tier-text">${I18n.t('points.level', { tier: tierLabel(player.tier), level: player.level })}</span></span>
-                    <span class="balance">${Number(player.balance).toLocaleString('en-US')}</span>
+                    <span class="balance">${I18n.t('points.online')}</span>
                     <span class="pick"></span>
                 </div>
             `).join('')
-            : /* html */`<div class="online-empty">${I18n.t('points.noPlayers')}<span>${I18n.t('points.noPlayersHint')}</span></div>`
 
-        const disabled = !this.selectedPeer || this.transferPending
+        const disabled = !this.targetUsername.trim() || this.transferPending
 
         pane.innerHTML = /* html */`
             <div class="transfer-available">
@@ -1204,9 +1063,11 @@ export class Points
             </div>
             <div class="transfer-section">
                 <div class="transfer-label">${I18n.t('points.sendTo')}</div>
-                <div class="transfer-players js-transfer-players">
-                    ${rowsHtml}
+                <div class="transfer-target">
+                    <input class="js-transfer-target" type="text" maxlength="16" value="${escapeHtml(this.targetUsername)}" placeholder="${I18n.t('points.targetPlaceholder')}" aria-label="${I18n.t('points.target')}" spellcheck="false" autocomplete="off" ${this.transferPending ? 'disabled' : ''}>
+                    <div class="transfer-hint">${I18n.t('points.targetHint')}</div>
                 </div>
+                ${others.length ? /* html */`<div class="transfer-players js-transfer-players">${rowsHtml}</div>` : ''}
             </div>
             <div class="transfer-section">
                 <div class="transfer-label">${I18n.t('points.amount')}</div>
@@ -1226,12 +1087,9 @@ export class Points
             ${this.isAdmin ? /* html */`
                 <div class="mint-section">
                     <div class="transfer-label">${I18n.t('points.mintLabel')}</div>
-                    <select class="js-mint-target mint-target" aria-label="${I18n.t('points.mintTarget')}">
-                        <option value="self"${this.mintTarget === 'self' ? ' selected' : ''}>${I18n.t('points.mintTargetSelf')}</option>
-                        ${others.map((player) => /* html */`
-                            <option value="${escapeHtml(player.uuid)}"${this.mintTarget === player.uuid ? ' selected' : ''}>${escapeHtml(player.name)}</option>
-                        `).join('')}
-                    </select>
+                    <div class="transfer-target">
+                        <input class="js-mint-target" type="text" maxlength="16" value="${escapeHtml(this.mintTarget)}" placeholder="${I18n.t('points.mintTargetPlaceholder')}" aria-label="${I18n.t('points.mintTarget')}" spellcheck="false" autocomplete="off" ${this.mintPending ? 'disabled' : ''}>
+                    </div>
                     <div class="transfer-amount">
                         <input class="js-mint-amount" type="number" min="1" step="1" placeholder="0" value="${escapeHtml(this.mintAmount)}" aria-label="${I18n.t('points.mintAria')}" ${this.mintPending ? 'disabled' : ''}>
                         <button class="js-mint-add" ${this.mintPending ? 'disabled' : ''}>${I18n.t(this.mintPending ? 'points.addingButton' : 'points.add')}</button>
@@ -1255,8 +1113,28 @@ export class Points
         this.mintStatusElement = pane.querySelector('.js-mint-status')
         this.mintButtonElement = pane.querySelector('.js-mint-add')
         this.mintInputElement = pane.querySelector('.js-mint-amount')
+        this.targetElement = pane.querySelector('.js-transfer-target')
         this.mintTargetElement = pane.querySelector('.js-mint-target')
 
+        if(this.targetElement)
+        {
+            this.targetElement.addEventListener('input', () =>
+            {
+                this.targetUsername = this.targetElement.value
+                this.updateTransferButton()
+            })
+
+            this.targetElement.addEventListener('keydown', (event) =>
+            {
+                if(event.key !== 'Enter' || this.transferPending)
+                    return
+
+                event.preventDefault()
+                this.sendTransfer()
+            })
+        }
+
+        // 在线玩家只是快捷填充，真正的目标以输入的用户名为准（离线账号也能转）
         for(const row of pane.querySelectorAll('.transfer-player'))
         {
             row.addEventListener('click', () =>
@@ -1264,10 +1142,10 @@ export class Points
                 if(this.transferPending)
                     return
 
-                this.selectedPeer = { uuid: row.dataset.uuid, name: row.dataset.name }
+                this.targetUsername = row.dataset.username || ''
 
-                for(const other of pane.querySelectorAll('.transfer-player'))
-                    other.classList.toggle('is-selected', other === row)
+                if(this.targetElement)
+                    this.targetElement.value = this.targetUsername
 
                 this.updateTransferButton()
             })
@@ -1282,7 +1160,7 @@ export class Points
 
             this.amountElement.addEventListener('keydown', (event) =>
             {
-                if(event.key !== 'Enter' || this.transferPending || !this.selectedPeer)
+                if(event.key !== 'Enter' || this.transferPending || !this.targetUsername.trim())
                     return
 
                 event.preventDefault()
@@ -1326,9 +1204,9 @@ export class Points
 
         if(this.mintTargetElement)
         {
-            this.mintTargetElement.addEventListener('change', () =>
+            this.mintTargetElement.addEventListener('input', () =>
             {
-                this.mintTarget = this.mintTargetElement.value || 'self'
+                this.mintTarget = this.mintTargetElement.value
             })
         }
 
@@ -1370,33 +1248,24 @@ export class Points
 
     renderRankings(pane)
     {
-        const server = this.game.server
-        const connected = !!server?.connected
-        const players = this.online.players
+        // 总榜来自账号库（含离线账号）；在线只用一个绿点表示
+        const players = this.ranking
 
-        if(!connected)
-        {
-            pane.innerHTML = /* html */`
-                <div class="online-empty">
-                    ${I18n.t('points.multiplayerOffline')}
-                    <span>${I18n.t('points.rankingsOfflineHint')}</span>
-                </div>
-            `
-            return
-        }
-
-        const uuid = server.uuid
         const listHtml = players.length
             ? /* html */`
                 <div class="online-list">
-                    ${players.map((player) => /* html */`
-                        <div class="online-row ${player.uuid === uuid ? 'is-me' : ''} ${player.rank <= 3 ? 'is-top' : ''}">
+                    ${players.map((player) => {
+                        const online = this.onlineUsernames.has(player.username)
+                        const { index, tier } = getTier(player.balance)
+
+                        return /* html */`
+                        <div class="online-row ${player.username === this.username ? 'is-me' : ''} ${player.rank <= 3 ? 'is-top' : ''}">
                             <span class="rank">${player.rank}</span>
-                            <span class="name">${escapeHtml(player.name)}</span>
-                            <span class="tier" style="color: ${tierColor(player.tier)}">${tierIcon(player.tier)}<span class="tier-text">${I18n.t('points.level', { tier: tierLabel(player.tier), level: player.level })}</span></span>
+                            <span class="name"><span class="status${online ? ' is-online' : ''}"></span>${escapeHtml(player.name)}</span>
+                            <span class="tier" style="color: ${tier.color}">${tierIcon(tier.name)}<span class="tier-text">${I18n.t('points.level', { tier: tierLabel(tier.name), level: index + 1 })}</span></span>
                             <span class="value">${Number(player.balance).toLocaleString('en-US')}</span>
                         </div>
-                    `).join('')}
+                    `}).join('')}
                 </div>
             `
             : /* html */`<div class="online-empty">${I18n.t('points.waitingPlayers')}<span>${I18n.t('points.waitingHint')}</span></div>`
@@ -1406,54 +1275,9 @@ export class Points
                 <span class="count">${I18n.t('points.ranked', { count: players.length })}</span>
                 <span class="mine">${this.online.rank ? I18n.t('points.myRank', { rank: this.online.rank, count: this.online.count }) : I18n.t('points.syncing')}</span>
             </div>
-            <div class="online-edit">
-                <input class="js-rankings-nickname" type="text" maxlength="16" value="${escapeHtml(this.nickname)}" aria-label="${I18n.t('points.nickname')}" spellcheck="false">
-                <button class="js-rankings-save">${I18n.t('points.save')}</button>
-            </div>
             ${listHtml}
             <div class="online-note">${I18n.t('points.leaderboardNote')}</div>
         `
-
-        const input = pane.querySelector('.js-rankings-nickname')
-        const button = pane.querySelector('.js-rankings-save')
-
-        const save = () =>
-        {
-            const value = input.value.replace(/[<>&"']/g, '').trim().slice(0, 16)
-
-            if(value.length < 2)
-            {
-                input.classList.add('is-invalid')
-
-                window.setTimeout(() => input.classList.remove('is-invalid'), 600)
-                return
-            }
-
-            this.nickname = value
-            localStorage.setItem('folioNickname', value)
-            this.editingNickname = false
-            input.blur()
-            this.sendPresence()
-            this.renderRankings(pane)
-        }
-
-        input.addEventListener('focus', () =>
-        {
-            this.editingNickname = true
-        })
-        input.addEventListener('blur', () =>
-        {
-            this.editingNickname = false
-        })
-        input.addEventListener('keydown', (event) =>
-        {
-            if(event.code === 'Enter')
-            {
-                event.preventDefault()
-                save()
-            }
-        })
-        button.addEventListener('click', save)
     }
 }
 
@@ -1512,9 +1336,10 @@ function tierIcon(name)
 function transferReason(reason)
 {
     if(reason === 'balance') return I18n.t('points.reason.balance')
-    if(reason === 'offline') return I18n.t('points.reason.offline')
     if(reason === 'self') return I18n.t('points.reason.self')
     if(reason === 'amount') return I18n.t('points.reason.amount')
+    if(reason === 'notRegistered') return I18n.t('points.reason.notRegistered')
+    if(reason === 'auth') return I18n.t('points.reason.auth')
 
     return I18n.t('points.reason.failed')
 }

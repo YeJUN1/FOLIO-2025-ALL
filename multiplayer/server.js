@@ -1,216 +1,192 @@
 import { createServer } from 'node:http'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import msgpack from 'msgpack-lite'
 import { WebSocketServer } from 'ws'
 
 /**
- * FOLIO 多人积分服务（服务端托管余额）
+ * FOLIO 多人服务（只负责「在线状态」和「通知」，不存余额）
  *
- * 积分不再由驾驶行为产生，只能由玩家之间点对点转账流转：
- *   - 每个 uuid 第一次上线时发放 INITIAL_BALANCE
- *   - 余额只存在服务端，客户端传入的 total 一律忽略
- *   - 转账：{ uuid, type: 'transfer', to, amount, name }
- *   - 回执：{ type: 'transfer', ok, amount, peer, balance, reason }
- *   - 入账：{ type: 'transferIn', from, amount, balance }
- *   - 排名：{ type: 'ranking', players: [{ uuid, name, balance, tier, level, speed, rank }], count }
- *   - 公共流水：{ type: 'ledger', entries: [{ at, kind, from, to, amount, balance }] }
+ * 积分账户统一放在账号服务（account-login/server）：
+ *   - 余额 / 流水 / 转账 / 加分全部走账号服务的 /api/points*
+ *   - 这里只维护谁在线，按账号 username 记人
+ *   - 客户端连接后先发 { type: 'hello', token }，服务端拿 token 去账号服务 /api/me 验明正身
+ *   - 账号服务改完账会 POST /internal/points，这里再广播 { type: 'pointsUpdated', usernames }
+ *
+ * 协议：
+ *   客户端 → 服务端  { type: 'hello', token }
+ *   客户端 → 服务端  { type: 'score', tier, level, speed, position }   在线状态上报
+ *   服务端 → 客户端  { type: 'welcome', username, name, players, count }
+ *   服务端 → 客户端  { type: 'presence', players: [{ username, name, tier, level, speed, position }], count }
+ *   服务端 → 客户端  { type: 'pointsUpdated', usernames, at }           余额变了，去账号服务刷新
  *
  * 其余规则：
- * - 60 秒没上报即视为离线（余额保留，重连继续用）
- * - 余额落盘到 multiplayer/balances.json，重启不丢
- * - 公共流水落盘到 multiplayer/ledger.json，所有玩家可见
- * - 只有管理员能给玩家加分：ADMIN_UUIDS 环境变量 + multiplayer/admins.json 白名单
- * - GET /health 返回在线人数，便于探活
+ *   - 60 秒没上报即视为离线（只是从在线表里移除，余额在账号库里不受影响）
+ *   - 旧的 balances.json / ledger.json 不再读取（文件留在磁盘上，不删）
+ *   - GET /health 返回在线人数
+ *   - POST /internal/points 只给账号服务调用，必须带上 x-internal-secret
  */
+
+const DIRECTORY = dirname(fileURLToPath(import.meta.url))
+
+// 跟账号服务一样，手写极简 .env 读取（npm start 时不会自动把根目录 .env 灌进子进程）
+function loadDotEnv()
+{
+    try
+    {
+        const text = readFileSync(join(DIRECTORY, '..', '.env'), 'utf8')
+
+        for(const line of text.split('\n'))
+        {
+            const match = line.match(/^\s*([A-Za-z0-9_]+)\s*=\s*(.*)\s*$/)
+
+            if(!match)
+                continue
+
+            const value = match[2].replace(/^["']|["']$/g, '')
+
+            if(value && !process.env[match[1]])
+                process.env[match[1]] = value
+        }
+    }
+    catch
+    {
+        // 没有 .env 就用环境变量
+    }
+}
+loadDotEnv()
 
 const PORT = Number(process.env.MULTIPLAYER_PORT || 3200)
 const HOST = process.env.MULTIPLAYER_HOST || '127.0.0.1'
+const ACCOUNT_URL = process.env.ACCOUNT_URL || 'http://localhost:3000'
+const INTERNAL_SECRET = process.env.MULTIPLAYER_INTERNAL_SECRET || ''
+
 const PLAYER_TTL = 60 * 1000
 const BROADCAST_INTERVAL = 1000
-const NAME_MAX = 16
-const INITIAL_BALANCE = 1000
-const MAX_TRANSFER = 1000000
-const MAX_MINT = 1000000
-const LEDGER_LIMIT = 100
+const MAX_BODY_BYTES = 16 * 1024
 
-const DIRECTORY = dirname(fileURLToPath(import.meta.url))
-const BALANCE_FILE = join(DIRECTORY, 'balances.json')
-const LEDGER_FILE = join(DIRECTORY, 'ledger.json')
-const ADMIN_FILE = join(DIRECTORY, 'admins.json')
-
-const players = new Map()
-let balances = loadBalances()
-let ledger = loadLedger()
-const admins = loadAdmins()
-let saveTimer = null
-let ledgerSaveTimer = null
+const players = new Map()   // username -> 在线玩家
 
 const server = createServer((request, response) =>
 {
-    if(request.method === 'GET' && request.url === '/health')
+    const send = (status, data) =>
     {
-        response.writeHead(200, { 'Content-Type': 'application/json' })
-        response.end(JSON.stringify({ ok: true, players: players.size, initial: INITIAL_BALANCE }))
-        return
+        response.writeHead(status, { 'Content-Type': 'application/json' })
+        response.end(JSON.stringify(data))
     }
 
-    response.writeHead(404, { 'Content-Type': 'application/json' })
-    response.end(JSON.stringify({ ok: false, error: 'not-found' }))
+    if(request.method === 'GET' && request.url === '/health')
+        return send(200, { ok: true, players: players.size })
+
+    if(request.method === 'POST' && request.url === '/internal/points')
+        return handleInternalPoints(request, response, send)
+
+    send(404, { ok: false, error: 'not-found' })
 })
 
 const wss = new WebSocketServer({ server })
 
-function loadBalances()
+function readBody(request)
 {
-    try
+    return new Promise((resolve) =>
     {
-        const parsed = JSON.parse(readFileSync(BALANCE_FILE, 'utf8'))
+        let size = 0
+        const chunks = []
+        let done = false
 
-        if(parsed && typeof parsed === 'object' && !Array.isArray(parsed))
-            return parsed
-    }
-    catch
-    {
-        // 首次启动或文件损坏：从空账本开始
-    }
-
-    return {}
-}
-
-function loadAdmins()
-{
-    const list = new Set()
-
-    for(const uuid of String(process.env.ADMIN_UUIDS || '').split(','))
-    {
-        if(uuid.trim())
-            list.add(uuid.trim())
-    }
-
-    try
-    {
-        const parsed = JSON.parse(readFileSync(ADMIN_FILE, 'utf8'))
-
-        if(Array.isArray(parsed))
+        const finish = (value) =>
         {
-            for(const uuid of parsed)
+            if(done)
+                return
+
+            done = true
+            resolve(value)
+        }
+
+        request.on('data', (chunk) =>
+        {
+            size += chunk.length
+
+            if(size > MAX_BODY_BYTES)
             {
-                if(typeof uuid === 'string' && uuid)
-                    list.add(uuid)
+                finish(null)
+                request.destroy()
+                return
             }
-        }
-    }
-    catch
-    {
-        // 没有白名单文件时只使用环境变量
-    }
 
-    return list
+            chunks.push(chunk)
+        })
+
+        request.on('end', () =>
+        {
+            try
+            {
+                finish(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'))
+            }
+            catch
+            {
+                finish(null)
+            }
+        })
+
+        request.on('error', () => finish(null))
+    })
 }
 
-function loadLedger()
+async function handleInternalPoints(request, response, send)
 {
+    if(!INTERNAL_SECRET)
+        return send(403, { ok: false, error: 'disabled' })
+
+    if(request.headers['x-internal-secret'] !== INTERNAL_SECRET)
+        return send(403, { ok: false, error: 'forbidden' })
+
+    const body = await readBody(request)
+
+    if(!body || !Array.isArray(body.usernames))
+        return send(400, { ok: false, error: 'badRequest' })
+
+    const usernames = body.usernames
+        .filter((name) => typeof name === 'string' && name)
+        .slice(0, 20)
+
+    broadcastPointsUpdated(usernames, Number(body.at) || Date.now())
+
+    send(200, { ok: true })
+}
+
+// 拿 token 去账号服务问「这是谁」。token 只在这里用一次，不进内存表
+async function authenticate(token)
+{
+    if(typeof token !== 'string' || token.length < 16)
+        return { error: 'auth' }
+
     try
     {
-        const parsed = JSON.parse(readFileSync(LEDGER_FILE, 'utf8'))
+        const response = await fetch(`${ACCOUNT_URL}/api/me`, {
+            headers: { 'Authorization': `Bearer ${token}` },
+            signal: AbortSignal.timeout(3000),
+        })
 
-        if(Array.isArray(parsed))
-            return parsed.slice(0, LEDGER_LIMIT)
+        if(response.status === 401)
+            return { error: 'auth' }
+
+        if(!response.ok)
+            return { error: 'unreachable' }
+
+        const data = await response.json()
+
+        if(!data || !data.ok || !data.user)
+            return { error: 'auth' }
+
+        return { user: data.user }
     }
     catch
     {
-        // 首次启动或文件损坏：从空流水开始
+        // 账号服务没起来 / 超时：让客户端过几秒重连，别当成 token 失效
+        return { error: 'unreachable' }
     }
-
-    return []
-}
-
-function scheduleLedgerSave()
-{
-    if(ledgerSaveTimer)
-        return
-
-    ledgerSaveTimer = setTimeout(() =>
-    {
-        ledgerSaveTimer = null
-
-        try
-        {
-            writeFileSync(LEDGER_FILE, JSON.stringify(ledger, null, 2))
-        }
-        catch
-        {
-            // 写盘失败不影响进程内流水
-        }
-    }, 500)
-}
-
-function appendLedger(entry)
-{
-    ledger.unshift(entry)
-    ledger = ledger.slice(0, LEDGER_LIMIT)
-    scheduleLedgerSave()
-    broadcastLedger()
-}
-
-function scheduleSave()
-{
-    if(saveTimer)
-        return
-
-    saveTimer = setTimeout(() =>
-    {
-        saveTimer = null
-
-        try
-        {
-            writeFileSync(BALANCE_FILE, JSON.stringify(balances, null, 2))
-        }
-        catch
-        {
-            // 写盘失败不影响进程内余额
-        }
-    }, 500)
-}
-
-function getBalance(uuid)
-{
-    if(!Number.isFinite(balances[uuid]))
-    {
-        balances[uuid] = INITIAL_BALANCE
-        scheduleSave()
-    }
-
-    return Math.max(0, balances[uuid])
-}
-
-function setBalance(uuid, value)
-{
-    balances[uuid] = Math.max(0, Math.round(value))
-
-    const player = players.get(uuid)
-
-    if(player)
-        player.balance = balances[uuid]
-
-    scheduleSave()
-
-    return balances[uuid]
-}
-
-function sanitizeName(name, uuid)
-{
-    if(typeof name === 'string')
-    {
-        const trimmed = name.replace(/[<>&"']/g, '').trim().slice(0, NAME_MAX)
-
-        if(trimmed)
-            return trimmed
-    }
-
-    return `Racer-${String(uuid).slice(0, 4).toUpperCase()}`
 }
 
 function sendTo(socket, message)
@@ -224,186 +200,43 @@ function sendTo(socket, message)
     return false
 }
 
-function upsert(uuid, message, socket)
+function presenceList()
 {
-    let player = players.get(uuid)
-
-    if(!player)
-    {
-        player = {
-            uuid,
-            name: sanitizeName(null, uuid),
-            balance: getBalance(uuid),
-            tier: 'Rookie',
-            level: 1,
-            speed: 0,
-            position: { x: 0, z: 0 },
-        }
-    }
-
-    if(typeof message.name === 'string')
-        player.name = sanitizeName(message.name, uuid)
-
-    if(typeof message.tier === 'string')
-        player.tier = message.tier.slice(0, 16)
-
-    if(Number.isFinite(message.level))
-        player.level = Math.max(1, Math.round(message.level))
-
-    if(Number.isFinite(message.speed))
-        player.speed = Math.max(0, message.speed)
-
-    if(message.position && Number.isFinite(message.position.x) && Number.isFinite(message.position.z))
-        player.position = { x: message.position.x, z: message.position.z }
-
-    player.balance = getBalance(uuid)
-    player.updatedAt = Date.now()
-    player.socket = socket
-
-    players.set(uuid, player)
-
-    return player
+    return [ ...players.values() ].map((player) => ({
+        username: player.username,
+        name: player.name,
+        tier: player.tier,
+        level: player.level,
+        speed: Math.round(player.speed * 3.6),
+        position: player.position,
+    }))
 }
 
-function isOnline(uuid)
+function broadcast()
 {
-    const player = players.get(uuid)
+    const list = presenceList()
+    const payload = msgpack.encode({ type: 'presence', players: list, count: list.length })
 
-    return !!player && Date.now() - player.updatedAt <= PLAYER_TTL
+    for(const client of wss.clients)
+        if(client.readyState === 1 && client.__authenticated)
+            client.send(payload)
 }
 
-function handleTransfer(fromUuid, message)
+function broadcastPointsUpdated(usernames, at)
 {
-    const from = players.get(fromUuid)
+    const payload = msgpack.encode({ type: 'pointsUpdated', usernames, at })
 
-    if(!from)
-        return
-
-    const amount = Math.round(Number(message.amount))
-    const targetUuid = typeof message.to === 'string' ? message.to : null
-
-    const fail = (reason) =>
-    {
-        sendTo(from.socket, { type: 'transfer', ok: false, reason, amount })
-    }
-
-    if(!targetUuid || targetUuid === fromUuid)
-        return fail('self')
-
-    if(!Number.isFinite(amount) || amount <= 0 || amount > MAX_TRANSFER)
-        return fail('amount')
-
-    if(!isOnline(targetUuid))
-        return fail('offline')
-
-    if(from.balance < amount)
-        return fail('balance')
-
-    const target = players.get(targetUuid)
-    const balance = setBalance(fromUuid, from.balance - amount)
-
-    setBalance(targetUuid, target.balance + amount)
-
-    sendTo(from.socket, {
-        type: 'transfer',
-        ok: true,
-        amount,
-        peer: { uuid: target.uuid, name: target.name },
-        balance,
-    })
-
-    sendTo(target.socket, {
-        type: 'transferIn',
-        from: { uuid: from.uuid, name: from.name },
-        amount,
-        balance: balances[targetUuid],
-    })
-
-    console.log(`💸 ${from.name} → ${target.name}  ${amount}（余额 ${balances[fromUuid]} / ${balances[targetUuid]}）`)
-
-    appendLedger({
-        at: Date.now(),
-        kind: 'transfer',
-        from: { uuid: from.uuid, name: from.name },
-        to: { uuid: target.uuid, name: target.name },
-        amount,
-        balance: balances[targetUuid],
-    })
-
-    broadcast()
-}
-
-function handleMint(uuid, message)
-{
-    const player = players.get(uuid)
-
-    if(!player)
-        return
-
-    const fail = (reason) =>
-    {
-        sendTo(player.socket, { type: 'mint', ok: false, reason, amount: Math.round(Number(message.amount)) || 0 })
-    }
-
-    // 只有白名单里的 uuid 才能加分
-    if(!admins.has(uuid))
-        return fail('forbidden')
-
-    const amount = Math.round(Number(message.amount))
-
-    if(!Number.isFinite(amount) || amount <= 0 || amount > MAX_MINT)
-        return fail('amount')
-
-    const targetUuid = typeof message.to === 'string' && message.to ? message.to : uuid
-
-    if(targetUuid !== uuid && !isOnline(targetUuid))
-        return fail('offline')
-
-    const target = players.get(targetUuid)
-
-    if(!target)
-        return fail('offline')
-
-    const balance = setBalance(targetUuid, target.balance + amount)
-
-    sendTo(player.socket, {
-        type: 'mint',
-        ok: true,
-        amount,
-        balance,
-        target: { uuid: target.uuid, name: target.name },
-    })
-
-    if(targetUuid !== uuid)
-    {
-        sendTo(target.socket, {
-            type: 'mintIn',
-            from: { uuid: player.uuid, name: player.name },
-            amount,
-            balance,
-        })
-    }
-
-    console.log(`✨ [admin] ${player.name} → ${target.name} +${amount}（余额 ${balance}）`)
-
-    appendLedger({
-        at: Date.now(),
-        kind: 'mint',
-        from: { uuid: player.uuid, name: player.name },
-        to: { uuid: target.uuid, name: target.name },
-        amount,
-        balance,
-    })
-
-    broadcast()
+    for(const client of wss.clients)
+        if(client.readyState === 1 && client.__authenticated)
+            client.send(payload)
 }
 
 wss.on('connection', (socket) =>
 {
-    let uuid = null
-    let welcomed = false
+    let player = null
+    let authenticating = false
 
-    socket.on('message', (data) =>
+    socket.on('message', async (data) =>
     {
         let message = null
 
@@ -416,32 +249,98 @@ wss.on('connection', (socket) =>
             return
         }
 
-        if(!message || typeof message.uuid !== 'string' || !message.uuid)
+        if(!message || typeof message !== 'object')
             return
 
-        uuid = message.uuid
-
-        const player = upsert(uuid, message, socket)
-
-        if(!welcomed)
+        // 还没验身：第一条必须是 hello + token
+        if(!player)
         {
-            welcomed = true
-            sendTo(socket, { type: 'welcome', uuid, name: player.name, balance: player.balance, initial: INITIAL_BALANCE, admin: admins.has(uuid) })
-            sendTo(socket, { type: 'ledger', entries: ledger })
+            if(message.type !== 'hello' || authenticating)
+                return
+
+            authenticating = true
+            const result = await authenticate(message.token)
+            authenticating = false
+
+            if(!result.user)
+            {
+                // 4001：token 不认；1011：账号服务暂时连不上（客户端保留 token 稍后重试）
+                try
+                {
+                    socket.close(result.error === 'auth' ? 4001 : 1011, result.error)
+                }
+                catch
+                {
+                    // 连接已经断了就算了
+                }
+
+                return
+            }
+
+            const user = result.user
+            const previous = players.get(user.username)
+
+            if(previous && previous.socket !== socket && previous.socket.readyState === 1)
+            {
+                try
+                {
+                    previous.socket.close(4002, 'replaced')
+                }
+                catch
+                {
+                    // 旧连接自己会走 close
+                }
+            }
+
+            player = {
+                username: user.username,
+                name: user.nickname || user.username,
+                tier: 'Rookie',
+                level: 1,
+                speed: 0,
+                position: { x: 0, z: 0 },
+                socket,
+                updatedAt: Date.now(),
+            }
+
+            players.set(player.username, player)
+            socket.__authenticated = true
+
+            sendTo(socket, {
+                type: 'welcome',
+                username: player.username,
+                name: player.name,
+                players: presenceList(),
+                count: players.size,
+            })
+
+            broadcast()
+            return
         }
 
-        if(message.type === 'transfer')
-            handleTransfer(uuid, message)
-        else if(message.type === 'mint')
-            handleMint(uuid, message)
+        // 验过身之后的在线状态上报（名字只认账号库里的，客户端传的 name 一律忽略）
+        if(typeof message.tier === 'string')
+            player.tier = message.tier.slice(0, 16)
+
+        if(Number.isFinite(message.level))
+            player.level = Math.max(1, Math.round(message.level))
+
+        if(Number.isFinite(message.speed))
+            player.speed = Math.max(0, message.speed)
+
+        if(message.position && Number.isFinite(message.position.x) && Number.isFinite(message.position.z))
+            player.position = { x: message.position.x, z: message.position.z }
+
+        player.updatedAt = Date.now()
     })
 
     socket.on('close', () =>
     {
-        const player = uuid ? players.get(uuid) : null
-
-        if(player && player.socket === socket)
-            player.updatedAt = Date.now() - PLAYER_TTL + 5000
+        if(player && players.get(player.username) === player)
+        {
+            players.delete(player.username)
+            broadcast()
+        }
     })
 
     socket.on('error', () =>
@@ -450,75 +349,18 @@ wss.on('connection', (socket) =>
     })
 })
 
-function snapshot()
-{
-    const now = Date.now()
-    const list = []
-
-    for(const [ uuid, player ] of players)
-    {
-        if(now - player.updatedAt > PLAYER_TTL)
-        {
-            players.delete(uuid)
-            continue
-        }
-
-        list.push({
-            uuid,
-            name: player.name,
-            balance: getBalance(uuid),
-            tier: player.tier,
-            level: player.level,
-            speed: Math.round(player.speed * 3.6),
-            position: player.position,
-        })
-    }
-
-    list.sort((a, b) => b.balance - a.balance)
-
-    for(let i = 0; i < list.length; i++)
-        list[i].rank = i + 1
-
-    return list
-}
-
-function broadcast()
-{
-    const list = snapshot()
-    const payload = msgpack.encode({ type: 'ranking', players: list, count: list.length })
-
-    for(const client of wss.clients)
-    {
-        if(client.readyState === 1)
-            client.send(payload)
-    }
-}
-
-function broadcastLedger()
-{
-    const payload = msgpack.encode({ type: 'ledger', entries: ledger })
-
-    for(const client of wss.clients)
-    {
-        if(client.readyState === 1)
-            client.send(payload)
-    }
-}
-
 setInterval(broadcast, BROADCAST_INTERVAL)
 
 setInterval(() =>
 {
     const now = Date.now()
 
-    for(const [ uuid, player ] of players)
-    {
+    for(const [ username, player ] of players)
         if(now - player.updatedAt > PLAYER_TTL)
-            players.delete(uuid)
-    }
+            players.delete(username)
 }, 10 * 1000)
 
 server.listen(PORT, HOST, () =>
 {
-    console.log(`🏁 多人积分服务已启动：ws://localhost:${PORT}（初始余额 ${INITIAL_BALANCE}，在线人数看 http://localhost:${PORT}/health）`)
+    console.log(`🏁 多人服务已启动：ws://localhost:${PORT}（只同步在线状态，余额在账号服务；人数看 http://localhost:${PORT}/health）`)
 })

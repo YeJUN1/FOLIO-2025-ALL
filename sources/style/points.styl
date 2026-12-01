@@ -579,6 +579,31 @@
             background var(--tier-color)
             border-color var(--tier-color)
 
+    .transfer-target
+        input
+            width 100%
+            padding 9px 12px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 10px
+            color var(--text)
+            font inherit
+            font-size 14px
+            font-weight 700
+            outline none
+            transition border-color 0.15s
+
+            &:focus
+                border-color var(--tier-color)
+
+    .transfer-hint
+        margin-top 5px
+        font-size 10px
+        color var(--muted)
+
+    .transfer-players
+        margin-top 8px
+
     .transfer-amount
         display flex
         gap 8px
@@ -778,6 +803,18 @@
             overflow hidden
             text-overflow ellipsis
             white-space nowrap
+
+            .status
+                display inline-block
+                width 6px
+                height 6px
+                margin-right 6px
+                border-radius 50%
+                background #ffffff2e
+                vertical-align middle
+
+                &.is-online
+                    background #7cb342
 
         .tier
             display flex

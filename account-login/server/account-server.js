@@ -20,6 +20,12 @@
 //   GET  /api/me         Header: Authorization: Bearer t  -> { ok, user, progress }
 //   GET  /api/ping                                       -> { ok, service }（登录界面的状态灯用）
 //   POST /api/progress   Header: Bearer + { progress }    -> { ok }
+// 积分（账号就是积分账户，仅登录后可用）：
+//   GET  /api/points                     Header: Bearer  -> { ok, user, balance, ledger }
+//   GET  /api/points/leaderboard         Header: Bearer  -> { ok, players, count, me }
+//   POST /api/points/transfer            { to, amount }  -> { ok, amount, balance, peer }
+//   POST /api/points/mint                { to?, amount } -> { ok, amount, balance, target }（仅管理员）
+//   GET  /api/accounts?q=                Header: Bearer  -> { ok, accounts }（仅管理员）
 // 错误码用名字回给前端（不暴露细节）：username / password / weakPassword / sameAsUsername /
 //   registered / notRegistered / wrongPassword / locked / ip / auth / server
 
@@ -34,14 +40,12 @@ import { fileURLToPath } from 'node:url'
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000
 
-// 指挥基地 AI 要用 DeepSeek 的 key。账号服务是「纯 Node 内置、零依赖」，所以这里手写一个
-// 极简 .env 读取：只在没设过时，把项目根 .env 里的 DEEPSEEK_* 灌进 process.env。
+// 账号服务是「纯 Node 内置、零依赖」，所以这里手写一个极简 .env 读取：
+// 只在没设过时，把项目根 .env 里的键灌进 process.env。服务端要用的都有：
+// DEEPSEEK_*（指挥基地 AI）、ADMIN_USERNAMES（管理员）、MULTIPLAYER_INTERNAL_*（通知多人服务）。
 // key 只留在服务端，绝不进前端包（前端的 VITE_ 变量会被打进浏览器，那样等于公开）。
-function loadAdvisorEnv()
+function loadDotEnv()
 {
-    if(process.env.DEEPSEEK_API_KEY)
-        return
-
     try
     {
         const envFile = path.join(currentDirectory, '..', '..', '.env')
@@ -49,15 +53,15 @@ function loadAdvisorEnv()
 
         for(const line of text.split('\n'))
         {
-            const match = line.match(/^\s*(DEEPSEEK_[A-Z_]+)\s*=\s*(.*)\s*$/)
+            const match = line.match(/^\s*([A-Za-z0-9_]+)\s*=\s*(.*)\s*$/)
 
-            if(match)
-            {
-                const value = match[2].replace(/^["']|["']$/g, '')
+            if(!match)
+                continue
 
-                if(value && !process.env[match[1]])
-                    process.env[match[1]] = value
-            }
+            const value = match[2].replace(/^["']|["']$/g, '')
+
+            if(value && !process.env[match[1]])
+                process.env[match[1]] = value
         }
     }
     catch
@@ -65,7 +69,51 @@ function loadAdvisorEnv()
         // 没有 .env 也行，用环境变量注入即可
     }
 }
-loadAdvisorEnv()
+loadDotEnv()
+
+// 管理员账号：.env 里用逗号分隔用户名（大小写不敏感，和数据库里存的小写键一致）。
+// 该用户名注册 / 登录时自动写成 users.role='admin'，永久有效。
+const ADMIN_USERNAMES = new Set(
+    String(process.env.ADMIN_USERNAMES || '')
+        .split(',')
+        .map((name) => name.trim().toLowerCase())
+        .filter(Boolean)
+)
+
+// 积分转账 / 加分上限，挡一下明显离谱的数字（也避免余额溢出）
+const MAX_POINTS = 1000000
+const LEDGER_LIMIT = 100
+
+// 多人服务（喇叭）：账号服务才是余额权威，改完账后只通知它广播「积分变了」。
+// 通知失败绝不影响已经提交的交易。
+const MULTIPLAYER_INTERNAL_URL = process.env.MULTIPLAYER_INTERNAL_URL || 'http://localhost:3200'
+const MULTIPLAYER_INTERNAL_SECRET = process.env.MULTIPLAYER_INTERNAL_SECRET || ''
+
+function notifyMultiplayer(usernames)
+{
+    if(!MULTIPLAYER_INTERNAL_SECRET)
+        return
+
+    try
+    {
+        fetch(`${MULTIPLAYER_INTERNAL_URL}/internal/points`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-internal-secret': MULTIPLAYER_INTERNAL_SECRET
+            },
+            body: JSON.stringify({ usernames, at: Date.now() }),
+            signal: AbortSignal.timeout(1500)
+        }).catch(() =>
+        {
+            // 多人服务没在跑也无所谓，下次刷新时会从数据库拿到最新余额
+        })
+    }
+    catch
+    {
+        // fetch 本身不可用时同样忽略
+    }
+}
 
 // 用户名 + 密码的注册 / 登录，用户资料和游戏进度都存在 SQLite 里。
 // 用的是 Node 自带的 node:sqlite，不用装任何依赖。
@@ -97,12 +145,18 @@ const DB_FILE = path.join(currentDirectory, 'data.db')
 
 function addMissingColumns()
 {
-    const columns = db.prepare("SELECT name FROM pragma_table_info('users')").all()
+    const userColumns = db.prepare("SELECT name FROM pragma_table_info('users')").all()
 
-    if(!columns.some((column) => column.name === 'password_print'))
+    if(!userColumns.some((column) => column.name === 'password_print'))
     {
         db.exec('ALTER TABLE users ADD COLUMN password_print TEXT')
         console.log('🔧 users 表补上 password_print 字段')
+    }
+
+    if(!userColumns.some((column) => column.name === 'role'))
+    {
+        db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'player'")
+        console.log('🔧 users 表补上 role 字段')
     }
 }
 
@@ -119,6 +173,7 @@ try
             password_hash  TEXT NOT NULL,
             salt           TEXT NOT NULL,
             password_print TEXT,
+            role           TEXT NOT NULL DEFAULT 'player',
             created_at     INTEGER NOT NULL
         );
 
@@ -134,10 +189,33 @@ try
             updated_at INTEGER NOT NULL
         );
 
+        -- 积分钱包：账号就是积分账户，余额只存在这里
+        CREATE TABLE IF NOT EXISTS wallets (
+            username   TEXT PRIMARY KEY,
+            balance    INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL
+        );
+
+        -- 积分流水：转账 / 管理员加分，所有玩家可见
+        CREATE TABLE IF NOT EXISTS point_ledger (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            at             INTEGER NOT NULL,
+            kind           TEXT NOT NULL,
+            from_username  TEXT NOT NULL,
+            to_username    TEXT NOT NULL,
+            amount         INTEGER NOT NULL,
+            balance_after  INTEGER NOT NULL
+        );
+
         CREATE INDEX IF NOT EXISTS sessions_username ON sessions (username);
+        CREATE INDEX IF NOT EXISTS point_ledger_at ON point_ledger (at);
     `)
 
     addMissingColumns()
+
+    // 老账号也补上钱包，余额从 0 开始（旧 uuid 积分不迁移）
+    db.exec(`INSERT OR IGNORE INTO wallets (username, balance, updated_at)
+             SELECT username, 0, ${Date.now()} FROM users`)
 
     // 早先版本限制「一个密码只能被一个账号用」，会拿莫名其妙的「密码已被使用」把注册挡回去
     // （尤其是朋友之间用同一个简单口令）。现在取消这条限制：老库里的唯一索引一并删掉，
@@ -150,6 +228,35 @@ catch(error)
 {
     db = null
     console.error('❌ 账号数据库打不开，注册 / 登录会不可用：', error.message)
+}
+
+// ———— 积分钱包小工具 ————
+
+function ensureWallet(username)
+{
+    db.prepare('INSERT OR IGNORE INTO wallets (username, balance, updated_at) VALUES (?, 0, ?)')
+        .run(username, Date.now())
+}
+
+function getBalance(username)
+{
+    ensureWallet(username)
+
+    const row = db.prepare('SELECT balance FROM wallets WHERE username = ?').get(username)
+
+    return row ? Math.max(0, row.balance) : 0
+}
+
+// .env 里配成管理员的账号，登录 / 注册时自动写进 role，永久有效
+function syncRole(username, role)
+{
+    if(ADMIN_USERNAMES.has(username) && role !== 'admin')
+    {
+        db.prepare("UPDATE users SET role = 'admin' WHERE username = ?").run(username)
+        return 'admin'
+    }
+
+    return role || 'player'
 }
 
 // 会话 token 只存哈希：万一数据库被看到，也拿不到能直接用的 token
@@ -464,7 +571,7 @@ function getAccountByToken(token)
 
     const hash = hashToken(token)
     const row = db.prepare(`
-        SELECT sessions.expires_at AS expiresAt, users.username AS username, users.display AS nickname
+        SELECT sessions.expires_at AS expiresAt, users.username AS username, users.display AS nickname, users.role AS role
         FROM sessions JOIN users ON users.username = sessions.username
         WHERE sessions.token_hash = ?
     `).get(hash)
@@ -478,7 +585,10 @@ function getAccountByToken(token)
         return null
     }
 
-    return { username: row.username, nickname: row.nickname }
+    // 打开 session 时顺手补钱包 / 提升管理员，老账号也能直接用
+    ensureWallet(row.username)
+
+    return { username: row.username, nickname: row.nickname, role: syncRole(row.username, row.role) }
 }
 
 function getAccountFromRequest(request)
@@ -544,13 +654,17 @@ async function apiRegister(request, response)
 
     const salt = crypto.randomBytes(16).toString('hex')
     const passwordHash = await hashPassword(password, salt)
+    const role = ADMIN_USERNAMES.has(key) ? 'admin' : 'player'
 
     try
     {
         db.prepare(`
-            INSERT INTO users (username, display, password_hash, salt, password_print, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-        `).run(key, username, passwordHash, salt, print, Date.now())
+            INSERT INTO users (username, display, password_hash, salt, password_print, role, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(key, username, passwordHash, salt, print, role, Date.now())
+
+        // 账号就是积分账户：新账号 0 分起步
+        ensureWallet(key)
     }
     catch
     {
@@ -563,12 +677,12 @@ async function apiRegister(request, response)
 
     const token = createSession(key)
 
-    console.log(`👤 新账号注册：${username}`)
+    console.log(`👤 新账号注册：${username}${role === 'admin' ? '（管理员）' : ''}`)
 
     sendJson(response, 200, {
         ok: true,
         token,
-        user: { username: key, nickname: username },
+        user: { username: key, nickname: username, role },
         progress: null
     })
 }
@@ -593,7 +707,7 @@ async function apiLogin(request, response)
     if(isLoginLocked(key))
         return sendJson(response, 429, { error: 'locked' })
 
-    const user = db.prepare('SELECT username, display, password_hash, salt FROM users WHERE username = ?').get(key)
+    const user = db.prepare('SELECT username, display, password_hash, salt, role FROM users WHERE username = ?').get(key)
 
     if(!user)
         return sendJson(response, 404, { error: 'notRegistered' })
@@ -609,13 +723,16 @@ async function apiLogin(request, response)
     loginFails.delete(key)
 
     const token = createSession(key)
+    const role = syncRole(key, user.role)
 
-    console.log(`👤 登录：${user.display}`)
+    ensureWallet(key)
+
+    console.log(`👤 登录：${user.display}${role === 'admin' ? '（管理员）' : ''}`)
 
     sendJson(response, 200, {
         ok: true,
         token,
-        user: { username: key, nickname: user.display },
+        user: { username: key, nickname: user.display, role },
         progress: readProgress(key)
     })
 }
@@ -660,6 +777,328 @@ async function apiSaveProgress(request, response)
     `).run(account.username, text, Date.now())
 
     sendJson(response, 200, { ok: true })
+}
+
+// ———— 积分（账号就是积分账户）————
+
+function requireAccount(request, response)
+{
+    const account = getAccountFromRequest(request)
+
+    if(!account)
+    {
+        sendJson(response, 401, { error: 'auth' })
+        return null
+    }
+
+    return account
+}
+
+// 转账 / 加分都是按用户名找人，对方不在线也能收（余额就在这个库里）
+function resolveAccount(value)
+{
+    const username = cleanUsername(value)
+
+    if(!username)
+        return null
+
+    const row = db.prepare('SELECT username, display FROM users WHERE username = ?')
+        .get(usernameKey(username))
+
+    return row ? { username: row.username, name: row.display } : null
+}
+
+function readLedger(limit = LEDGER_LIMIT)
+{
+    return db.prepare(`
+        SELECT l.at, l.kind, l.from_username, l.to_username, l.amount, l.balance_after,
+               f.display AS from_display, t.display AS to_display
+        FROM point_ledger l
+        LEFT JOIN users f ON f.username = l.from_username
+        LEFT JOIN users t ON t.username = l.to_username
+        ORDER BY l.id DESC
+        LIMIT ?
+    `).all(limit).map((row) => ({
+        at: row.at,
+        kind: row.kind,
+        from: { username: row.from_username, name: row.from_display || row.from_username },
+        to: { username: row.to_username, name: row.to_display || row.to_username },
+        amount: row.amount,
+        balance: row.balance_after,
+    }))
+}
+
+function readLeaderboard()
+{
+    return db.prepare(`
+        SELECT u.username, u.display, w.balance
+        FROM users u JOIN wallets w ON w.username = u.username
+        ORDER BY w.balance DESC, u.created_at ASC
+        LIMIT 100
+    `).all().map((row, index) => ({
+        rank: index + 1,
+        username: row.username,
+        name: row.display,
+        balance: Math.max(0, row.balance),
+    }))
+}
+
+// 积分改动必须整笔成功或整笔作废，余额和流水不能各写一半
+function withTransaction(callback)
+{
+    db.exec('BEGIN IMMEDIATE')
+
+    try
+    {
+        const result = callback()
+        db.exec('COMMIT')
+        return result
+    }
+    catch(error)
+    {
+        try
+        {
+            db.exec('ROLLBACK')
+        }
+        catch
+        {
+            // 回滚也失败就交给外层记录
+        }
+
+        throw error
+    }
+}
+
+// GET /api/points：自己的余额 / 管理员身份 / 最近公共流水
+async function apiPoints(request, response)
+{
+    if(!db)
+        return sendJson(response, 503, { error: 'server' })
+
+    const account = requireAccount(request, response)
+
+    if(!account)
+        return
+
+    sendJson(response, 200, {
+        ok: true,
+        user: account,
+        balance: getBalance(account.username),
+        ledger: readLedger(),
+    })
+}
+
+// GET /api/points/leaderboard：全部账号的总榜（含离线账号）
+async function apiPointsLeaderboard(request, response)
+{
+    if(!db)
+        return sendJson(response, 503, { error: 'server' })
+
+    const account = requireAccount(request, response)
+
+    if(!account)
+        return
+
+    const players = readLeaderboard()
+    const mine = players.find((player) => player.username === account.username) || null
+
+    sendJson(response, 200, {
+        ok: true,
+        players,
+        count: players.length,
+        me: mine,
+    })
+}
+
+// GET /api/accounts?q=：管理员按用户名搜索账号（给加分 / 转账时找人用）
+async function apiAccounts(request, response)
+{
+    if(!db)
+        return sendJson(response, 503, { error: 'server' })
+
+    const account = requireAccount(request, response)
+
+    if(!account)
+        return
+
+    if(account.role !== 'admin')
+        return sendJson(response, 403, { error: 'forbidden' })
+
+    let query = ''
+
+    try
+    {
+        query = new URL(request.url, 'http://localhost').searchParams.get('q') || ''
+    }
+    catch
+    {
+        query = ''
+    }
+
+    query = query.replace(/\s+/g, '').slice(0, 16)
+
+    if(!query)
+        return sendJson(response, 200, { ok: true, accounts: [] })
+
+    const pattern = `%${query}%`
+    const accounts = db.prepare(`
+        SELECT u.username, u.display, w.balance
+        FROM users u JOIN wallets w ON w.username = u.username
+        WHERE u.username LIKE ? OR u.display LIKE ?
+        ORDER BY w.balance DESC
+        LIMIT 20
+    `).all(pattern, pattern).map((row) => ({
+        username: row.username,
+        name: row.display,
+        balance: Math.max(0, row.balance),
+    }))
+
+    sendJson(response, 200, { ok: true, accounts })
+}
+
+// POST /api/points/transfer：把自己的积分转给任意用户名（离线也能收）
+async function apiPointsTransfer(request, response)
+{
+    if(!db)
+        return sendJson(response, 503, { error: 'server' })
+
+    const account = requireAccount(request, response)
+
+    if(!account)
+        return
+
+    const body = await readJsonBody(request)
+    const target = resolveAccount(body && body.to)
+    const amount = Math.round(Number(body && body.amount))
+
+    if(!target)
+        return sendJson(response, 404, { error: 'notRegistered' })
+
+    if(target.username === account.username)
+        return sendJson(response, 400, { error: 'self' })
+
+    if(!Number.isFinite(amount) || amount <= 0 || amount > MAX_POINTS)
+        return sendJson(response, 400, { error: 'amount' })
+
+    let result
+
+    try
+    {
+        result = withTransaction(() =>
+        {
+            ensureWallet(account.username)
+            ensureWallet(target.username)
+
+            const sender = db.prepare('SELECT balance FROM wallets WHERE username = ?').get(account.username)
+            const senderBalance = Math.max(0, sender ? sender.balance : 0)
+
+            if(senderBalance < amount)
+                return { error: 'balance' }
+
+            const receiver = db.prepare('SELECT balance FROM wallets WHERE username = ?').get(target.username)
+            const targetBalance = Math.max(0, receiver ? receiver.balance : 0) + amount
+            const now = Date.now()
+
+            db.prepare('UPDATE wallets SET balance = ?, updated_at = ? WHERE username = ?')
+                .run(senderBalance - amount, now, account.username)
+            db.prepare('UPDATE wallets SET balance = ?, updated_at = ? WHERE username = ?')
+                .run(targetBalance, now, target.username)
+            db.prepare(`
+                INSERT INTO point_ledger (at, kind, from_username, to_username, amount, balance_after)
+                VALUES (?, 'transfer', ?, ?, ?, ?)
+            `).run(now, account.username, target.username, amount, targetBalance)
+
+            return { balance: senderBalance - amount, targetBalance }
+        })
+    }
+    catch(error)
+    {
+        console.error('转账失败：', error)
+        return sendJson(response, 500, { error: 'server' })
+    }
+
+    if(result.error === 'balance')
+        return sendJson(response, 400, { error: 'balance' })
+
+    notifyMultiplayer([ account.username, target.username ])
+
+    console.log(`💸 ${account.nickname} → ${target.name}  ${amount}（余额 ${result.balance}）`)
+
+    sendJson(response, 200, {
+        ok: true,
+        amount,
+        balance: result.balance,
+        targetBalance: result.targetBalance,
+        peer: target,
+    })
+}
+
+// POST /api/points/mint：管理员给任意用户名加分（不填 to 就是给自己）
+async function apiPointsMint(request, response)
+{
+    if(!db)
+        return sendJson(response, 503, { error: 'server' })
+
+    const account = requireAccount(request, response)
+
+    if(!account)
+        return
+
+    if(account.role !== 'admin')
+        return sendJson(response, 403, { error: 'forbidden' })
+
+    const body = await readJsonBody(request)
+    const rawTarget = String((body && body.to) || '').trim()
+    const target = !rawTarget || rawTarget === 'self'
+        ? { username: account.username, name: account.nickname }
+        : resolveAccount(rawTarget)
+    const amount = Math.round(Number(body && body.amount))
+
+    if(!target)
+        return sendJson(response, 404, { error: 'notRegistered' })
+
+    if(!Number.isFinite(amount) || amount <= 0 || amount > MAX_POINTS)
+        return sendJson(response, 400, { error: 'amount' })
+
+    let balance
+
+    try
+    {
+        balance = withTransaction(() =>
+        {
+            ensureWallet(target.username)
+
+            const receiver = db.prepare('SELECT balance FROM wallets WHERE username = ?').get(target.username)
+            const next = Math.max(0, receiver ? receiver.balance : 0) + amount
+            const now = Date.now()
+
+            db.prepare('UPDATE wallets SET balance = ?, updated_at = ? WHERE username = ?')
+                .run(next, now, target.username)
+            db.prepare(`
+                INSERT INTO point_ledger (at, kind, from_username, to_username, amount, balance_after)
+                VALUES (?, 'mint', ?, ?, ?, ?)
+            `).run(now, account.username, target.username, amount, next)
+
+            return next
+        })
+    }
+    catch(error)
+    {
+        console.error('加分失败：', error)
+        return sendJson(response, 500, { error: 'server' })
+    }
+
+    notifyMultiplayer([ target.username ])
+
+    console.log(`✨ [admin] ${account.nickname} → ${target.name} +${amount}（余额 ${balance}）`)
+
+    sendJson(response, 200, {
+        ok: true,
+        amount,
+        balance,
+        target,
+        self: target.username === account.username,
+    })
 }
 
 // 把带异常的 handler 包一层，保证任何一边出错都还能回一句正经的 JSON，而不是让连接吊死
@@ -800,6 +1239,22 @@ function handleRequest(request, response)
 
     if(request.method === 'GET' && pathname === '/api/me')
         return route(apiMe)(request, response)
+
+    // 积分：账号就是积分账户，余额与流水都存在这个库里
+    if(request.method === 'GET' && pathname === '/api/points')
+        return route(apiPoints)(request, response)
+
+    if(request.method === 'GET' && pathname === '/api/points/leaderboard')
+        return route(apiPointsLeaderboard)(request, response)
+
+    if(request.method === 'POST' && pathname === '/api/points/transfer')
+        return route(apiPointsTransfer)(request, response)
+
+    if(request.method === 'POST' && pathname === '/api/points/mint')
+        return route(apiPointsMint)(request, response)
+
+    if(request.method === 'GET' && pathname === '/api/accounts')
+        return route(apiAccounts)(request, response)
 
     // 健康探针：登录界面那个状态灯靠它确认服务活着（走 200，不至于在控制台里留一串 401）
     if(request.method === 'GET' && pathname === '/api/ping')

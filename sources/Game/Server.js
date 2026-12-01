@@ -1,5 +1,6 @@
 import msgpack from 'msgpack-lite'
 import { v4 as uuidv4 } from 'uuid'
+import { Account } from './Account.js'
 import { Events } from './Events.js'
 import { Game } from './Game.js'
 import { I18n } from './I18n.js'
@@ -10,7 +11,7 @@ export class Server
     {
         this.game = Game.getInstance()
 
-        // Unique session ID
+        // Unique session ID（只给不认账号的老模块当标记用；在线身份以 token 验出来的账号为准）
         this.uuid = localStorage.getItem('uuid')
         if(!this.uuid)
         {
@@ -19,6 +20,7 @@ export class Server
         }
 
         this.connected = false
+        this.connecting = false
         this.started = false
         this.initData = null
         this.events = new Events()
@@ -48,18 +50,48 @@ export class Server
 
     connect()
     {
-        this.socket = new WebSocket(import.meta.env.VITE_SERVER_URL)
-        this.socket.binaryType = 'arraybuffer'
+        if(this.connected || this.connecting)
+            return
 
-        this.socket.addEventListener('open', () =>
+        // 没登录就先不连：多人服务要拿 token 去账号服务验身份
+        const account = Account.getInstance()
+
+        if(!account || !account.getToken())
+            return
+
+        if(!import.meta.env.VITE_SERVER_URL)
+            return
+
+        this.connecting = true
+
+        let socket
+
+        try
         {
+            socket = new WebSocket(import.meta.env.VITE_SERVER_URL)
+        }
+        catch
+        {
+            this.connecting = false
+            return
+        }
+
+        socket.binaryType = 'arraybuffer'
+        this.socket = socket
+
+        socket.addEventListener('open', () =>
+        {
+            this.connecting = false
             this.connected = true
             document.documentElement.classList.remove('is-server-offline')
             document.documentElement.classList.add('is-server-online')
             this.events.trigger('connected')
 
+            // 握手：把 token 交给多人服务，由它去账号服务换 username
+            socket.send(this.encode({ type: 'hello', token: account.getToken() }))
+
             // On message
-            this.socket.addEventListener('message', (message) =>
+            socket.addEventListener('message', (message) =>
             {
                 this.onReceive(message)
             })
@@ -81,31 +113,45 @@ export class Server
                     'server-connected'
                 )
             }
+        })
 
-            // On close
-            this.socket.addEventListener('close', () =>
+        // On close
+        socket.addEventListener('close', (event) =>
+        {
+            this.connecting = false
+            this.connected = false
+            document.documentElement.classList.add('is-server-offline')
+            document.documentElement.classList.remove('is-server-online')
+
+            this.events.trigger('disconnected')
+
+            // 4001：多人服务明确说不认这个 token。交给 Account 跟 HTTP 再核对一次，
+            // 只有 HTTP 也 401 才会真的把人踢下线（避免服务抽风时误杀登录态）
+            if(event.code === 4001)
             {
-                document.documentElement.classList.add('is-server-offline')
-                document.documentElement.classList.remove('is-server-online')
-                this.connected = false
+                account.handleAuthFailed()
+                return
+            }
 
-                // Notification
-                const html = /* html */`
-                    <div class="top">
-                        <div class="title">${I18n.t('server.disconnected')}</div>
-                    </div>
-                `
+            // Notification
+            const html = /* html */`
+                <div class="top">
+                    <div class="title">${I18n.t('server.disconnected')}</div>
+                </div>
+            `
 
-                this.game.notifications.show(
-                    html,
-                    'server-disconnected',
-                    8,
-                    null,
-                    'server-disconnected'
-                )
-                
-                this.events.trigger('disconnected')
-            })
+            this.game.notifications.show(
+                html,
+                'server-disconnected',
+                8,
+                null,
+                'server-disconnected'
+            )
+        })
+
+        socket.addEventListener('error', () =>
+        {
+            // 由 close 统一收尾
         })
     }
 
