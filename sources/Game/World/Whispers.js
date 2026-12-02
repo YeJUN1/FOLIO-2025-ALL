@@ -258,9 +258,11 @@ export class Whispers
         })
 
         // Message already received
+        // 多人服务只同步在线状态，握手包里没有 whispers，这里要容错（以前会抛
+        // TypeError: initData.whispers is not iterable，把后面整段初始化打断）
         if(this.game.server.initData)
         {
-            for(const whisper of this.game.server.initData.whispers)
+            for(const whisper of this.game.server.initData.whispers ?? [])
                 this.data.insert(whisper)
         }
     }

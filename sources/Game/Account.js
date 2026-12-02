@@ -570,8 +570,8 @@ export class Account
             intro.label.visible = true
 
         // 登录完成就直接跳过"按任意键开始"的揭示停顿，否则会停在黑幕前
-        if(this.game?.reveal && this.game.reveal.step === 0)
-            this.game.inputs?.events.trigger('introStart')
+        if(this.game?.reveal)
+            this.game.reveal.startFromAccount()
 
         document.body.classList.remove('is-account-gated')
 

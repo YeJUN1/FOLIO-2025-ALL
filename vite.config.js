@@ -25,6 +25,18 @@ export default {
             }
         }
     },
+    preview:
+    {
+        // 预演生产包时同样把 /api 转给账户服务，否则登录界面永远显示离线
+        proxy:
+        {
+            '/api':
+            {
+                target: process.env.VITE_ACCOUNT_URL || 'http://localhost:3000',
+                changeOrigin: true
+            }
+        }
+    },
     build:
     {
         outDir: '../dist', // Output in the dist/ folder
