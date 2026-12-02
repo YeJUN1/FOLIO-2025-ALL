@@ -486,7 +486,14 @@ export class Account
 
         const character = this.game.character
         const onFoot = !!character?.object3D?.visible
-        const anchor = onFoot ? character.object3D.position : this.game.player.position
+        const player = this.game.player
+
+        // 资源还没加载完时 player 尚未创建（登录可能早于世界就绪）。
+        // 这一帧先跳过，否则会抛异常并把后面的渲染也一起中断，表现为黑屏。
+        if(!onFoot && !player)
+            return
+
+        const anchor = onFoot ? character.object3D.position : player.position
 
         this.nametag.classList.toggle('is-vehicle', !onFoot)
 
