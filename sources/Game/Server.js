@@ -27,6 +27,12 @@ export class Server
         document.documentElement.classList.add('is-server-offline')
     }
 
+    get url()
+    {
+        // 未显式配置时使用同源 /ws，同一份构建在 IP、域名、HTTP/HTTPS 下都能直接工作
+        return import.meta.env.VITE_SERVER_URL || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
+    }
+
     start()
     {
         if(this.started)
@@ -34,7 +40,7 @@ export class Server
 
         this.started = true
 
-        if(import.meta.env.VITE_SERVER_URL)
+        if(this.url)
         {
             // First connect attempt
             this.connect()
@@ -59,16 +65,13 @@ export class Server
         if(!account || !account.getToken())
             return
 
-        if(!import.meta.env.VITE_SERVER_URL)
-            return
-
         this.connecting = true
 
         let socket
 
         try
         {
-            socket = new WebSocket(import.meta.env.VITE_SERVER_URL)
+            socket = new WebSocket(this.url)
         }
         catch
         {
