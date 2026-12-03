@@ -34,6 +34,8 @@ import { Territory } from './Territory.js'
 import { TerritoryFence } from './World/TerritoryFence.js'
 import { TerritoryDefense } from './World/TerritoryDefense.js'
 import { CommandBase } from './World/CommandBase.js'
+import { Spiderman } from './World/Spiderman.js'
+import { Dog } from './World/Dog.js'
 import { Overlay } from './Overlay.js'
 import { Tornado } from './Tornado.js'
 import { InteractivePoints } from './InteractivePoints.js'
@@ -268,10 +270,13 @@ export class Game
         this.world.loadDeferredResources()
         this.points = new Points()
 
-        // 指挥基地（AI 对话终端）：必须在 world.step(1) 之后——那时 floor / interactivePoints / materials 才都就绪
-        this.commandBase = new CommandBase()
+        this.commandBase = null
         this.territoryDefense = new TerritoryDefense()
         this.overlay = new Overlay()
+
+        // 彩蛋 / 装饰类资源（蜘蛛侠、柯基、指挥基地）体积大但不挡进入游戏，
+        // 首屏之后再补，避免在低带宽服务器上多等好几秒
+        this.loadLateResources()
 
         // Pre-render if quality high
         if(this.quality.level === 0 && this.rendering.renderer.backend.isWebGPUBackend)
@@ -334,6 +339,32 @@ export class Game
             const lineFront = new THREE.Mesh(lineGeo, lineMat)
             lineFront.position.set(0, 0.11, 1.17)
             platform.add(lineFront)
+        }
+    }
+
+    async loadLateResources()
+    {
+        const compressed = !!import.meta.env.VITE_COMPRESSED
+        const suffix = compressed ? '-compressed' : ''
+        const cb = '?cb=1'
+
+        try
+        {
+            const late = await this.resourcesLoader.load([
+                [ 'spidermanModel',   `spiderman/spiderman${suffix}.glb${cb}`,     'gltf' ],
+                [ 'dogModel',         `dog/dog${suffix}.glb${cb}`,                 'gltf' ],
+                [ 'commandBaseModel', `base/commandbase${suffix}.glb${cb}`,        'gltf' ],
+            ])
+
+            Object.assign(this.resources, late)
+
+            this.world.spiderman = new Spiderman()
+            this.world.dog = new Dog()
+            this.commandBase = new CommandBase()
+        }
+        catch(error)
+        {
+            console.warn('Game > Late resources failed', error)
         }
     }
 
