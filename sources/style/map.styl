@@ -329,26 +329,25 @@
                     @media only screen and (max-width 520px)
                         display initial
 
-    .fenced-zone
+    // 「划地盘」领地矩形：边框与填充色由 JS 按登记册内联设置，名字贴在框顶边
+    .territory-zone
         position absolute
-        border 3px dashed #ffffff
-        border-radius 12px
-        background #ffffff0a
-        box-shadow inset 0 0 20px #00000066
-        opacity 0.5
+        border 2px dashed #ffffff
+        border-radius 10px
+        box-shadow inset 0 0 16px #00000044
         pointer-events none
 
         .name-container
             display flex
             justify-content center
             position absolute
-            top 0
+            top 4px
             left 0
             right 0
-            transform translate(0, -50%)
 
             .name
                 background #000000
+                border 1px solid #ffffff55
                 text-transform uppercase
                 color #ffffff
                 padding 2px 6px
@@ -358,26 +357,5 @@
                 white-space nowrap
 
                 @media only screen and (max-width 520px)
-                    br
-                        display initial
-
-    // 「划地盘」领地主人名牌（常驻显示，矩形中心，木色底呼应木质围栏）
-    .territory-label
-        position absolute
-        transform translate(-50%, -50%)
-        pointer-events none
-
-        .name
-            background #5d4037
-            border 2px solid #251f2b
-            text-transform uppercase
-            color #ffffff
-            padding 3px 8px
-            letter-spacing 2px
-            text-align center
-            white-space nowrap
-            box-shadow 0 0 6px #00000077
-
-            @media only screen and (max-width 520px)
-                padding 2px 5px
-                letter-spacing 1px
+                    padding 2px 5px
+                    letter-spacing 0

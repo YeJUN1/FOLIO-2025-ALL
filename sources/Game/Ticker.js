@@ -17,6 +17,9 @@ export class Ticker
         this.elapsedScaled = 0
         this.waits = []
         this.lastDeltas = []
+        // 帧稳定性统计：原始帧时间（未截断）中超出 45fps 预算的占比
+        this.lastRawDeltas = []
+        this.slowRatio = 0
 
         this.elapsedUniform = uniform(this.elapsed)
         this.deltaUniform = uniform(this.delta)
@@ -29,7 +32,8 @@ export class Ticker
     update(elapsed)
     {
         const elapsedSeconds = elapsed / 1000
-        this.delta = Math.min(elapsedSeconds - this.elapsed, this.maxDelta)
+        const rawDelta = elapsedSeconds - this.elapsed
+        this.delta = Math.min(rawDelta, this.maxDelta)
         this.elapsed = elapsedSeconds
         this.deltaScaled = this.delta * this.scale
         this.elapsedScaled += this.deltaScaled
@@ -42,6 +46,20 @@ export class Ticker
             this.lastDeltas.splice(count, arrayLength - count)
         }
         this.deltaAverage = this.lastDeltas.reduce((total, value) => total + value) / arrayLength
+
+        // 原始帧时间统计：delta 被截断在 1/30s，低帧率/卡顿会被掩盖，
+        // 这里用未截断值统计最近 60 帧的「慢帧」占比，供自适应画质判断抖动。
+        this.lastRawDeltas.unshift(rawDelta)
+        if(this.lastRawDeltas.length > 60)
+            this.lastRawDeltas.pop()
+
+        let slowFrames = 0
+        for(let i = 0; i < this.lastRawDeltas.length; i++)
+        {
+            if(this.lastRawDeltas[i] > 1 / 45)
+                slowFrames++
+        }
+        this.slowRatio = slowFrames / this.lastRawDeltas.length
 
 
         this.elapsedUniform.value = this.elapsed

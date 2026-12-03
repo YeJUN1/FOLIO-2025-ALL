@@ -2,9 +2,10 @@ import { Events } from './Events.js'
 
 export class Viewport
 {
-    constructor(domElement)
+    constructor(domElement, quality)
     {
         this.domElement = domElement
+        this.quality = quality
 
         this.events = new Events()
 
@@ -13,6 +14,15 @@ export class Viewport
 
         this.measure()
         this.setResize()
+
+        // 画质切换时重新计算分辨率上限：高画质允许超采样/原生 2x，低画质控制在 1.5x
+        this.quality?.events.on('change', () =>
+        {
+            this.pixelRatioAdaptive = null
+            this.updatePixelRatioCap()
+            this.applyPixelRatio()
+            this.events.trigger('change')
+        })
     }
 
     measure()
@@ -24,16 +34,33 @@ export class Viewport
         this.ratio = this.width / this.height
 
         this.pixelRatioPure = window.devicePixelRatio
-        this.pixelRatioMax = 1.5
+        this.updatePixelRatioCap()
         this.applyPixelRatio()
+    }
+
+    updatePixelRatioCap()
+    {
+        const native = this.pixelRatioPure
+
+        if(this.quality?.level === 0)
+        {
+            // 高画质：1x 屏做 1.5x 超采样提升边缘锐度；高分屏最高 2x
+            this.pixelRatioMax = Math.min(2, Math.max(native, 1.5))
+        }
+        else
+        {
+            // 低画质：优先原生，但不超过 1.5x
+            this.pixelRatioMax = Math.min(1.5, Math.max(native, 1))
+        }
     }
 
     applyPixelRatio()
     {
-        let pixelRatio = Math.min(this.pixelRatioPure, this.pixelRatioMax)
+        // 高画质允许超过原生 DPR（1x 屏做 1.5x 超采样），低画质上限可能低于原生
+        let pixelRatio = this.pixelRatioMax
 
         if(this.pixelRatioAdaptive !== null)
-            pixelRatio = Math.min(pixelRatio, this.pixelRatioAdaptive)
+            pixelRatio = Math.min(this.pixelRatioAdaptive, this.pixelRatioMax)
 
         this.pixelRatio = pixelRatio
     }

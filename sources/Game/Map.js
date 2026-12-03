@@ -1,6 +1,6 @@
 import { clamp } from 'three/src/math/MathUtils.js'
 import { Game } from './Game.js'
-import { fenceEnclosureZone } from '../data/fenceEnclosure.js'
+import { territories } from '../data/territories.js'
 
 export class Map
 {
@@ -9,8 +9,6 @@ export class Map
         this.game = Game.getInstance()
 
         this.initiated = false
-        this.pendingTerritoryLabels = []
-        this.territoryLabelElements = []
         this.modal = this.game.modals.items.get('map')
         this.element = this.modal.element.querySelector('.js-map-container')
 
@@ -31,14 +29,9 @@ export class Map
         this.initiated = true
         
         this.setLocations()
-        this.setFencedZone()
+        this.setTerritoryZones()
         this.setPlayer()
         this.setTexture()
-
-        // 补画 init 之前登记过的领地标注（Territory 异步数据可能早于地图初始化）
-        for(const territory of this.pendingTerritoryLabels)
-            this.addTerritoryLabel(territory)
-        this.pendingTerritoryLabels = []
 
         this.game.ticker.events.on('tick', () =>
         {
@@ -47,29 +40,33 @@ export class Map
     }
 
     /**
-     * 「划地盘」领地名字标注：在矩形中心加一个常驻名牌，随地图数据（territory.json）
-     * 同步给所有玩家（共享同一份 static 资源）
+     * 「划地盘」登记册：把每个人的领地在游戏地图上画成矩形 + 名字
+     * 数据来自 sources/data/territories.js（与 docs/划地盘.md 同步）
      */
-    addTerritoryLabel(_territory)
+    setTerritoryZones()
     {
-        if(!this.initiated)
+        for(const territory of territories)
         {
-            this.pendingTerritoryLabels.push(_territory)
-            return
+            const northWest = this.worldToMap({ x: territory.minX, z: territory.minZ })
+            const southEast = this.worldToMap({ x: territory.maxX, z: territory.maxZ })
+
+            const element = document.createElement('div')
+            element.classList.add('territory-zone')
+            element.style.left = `${northWest.x * 100}%`
+            element.style.top = `${northWest.y * 100}%`
+            element.style.width = `${(southEast.x - northWest.x) * 100}%`
+            element.style.height = `${(southEast.y - northWest.y) * 100}%`
+            element.style.borderColor = territory.color
+            element.style.background = `${territory.color}22`
+            element.style.zIndex = 1200 // 高于 location pin（按 y 计算，最高 1000），避免名牌被 pin 压住
+            element.innerHTML = /* html */`
+                <div class="name-container">
+                    <div class="name" style="background: ${territory.color}">${territory.name}</div>
+                </div>
+            `
+
+            this.element.append(element)
         }
-
-        const rect = _territory.rect
-        const center = this.worldToMap({ x: (rect.minX + rect.maxX) / 2, z: (rect.minZ + rect.maxZ) / 2 })
-
-        const element = document.createElement('div')
-        element.classList.add('territory-label')
-        element.innerHTML = /* html */`<div class="name">${_territory.name}</div>`
-        element.style.left = `${center.x * 100}%`
-        element.style.top = `${center.y * 100}%`
-        element.style.zIndex = Math.round(center.y * 1000)
-
-        this.element.append(element)
-        this.territoryLabelElements.push(element)
     }
 
     setLocations()
@@ -123,27 +120,6 @@ export class Map
         }
     }
     
-    setFencedZone()
-    {
-        // Outline the area the player drew on the map and which is now fenced (World/Fences.js)
-        const northWest = this.worldToMap({ x: fenceEnclosureZone.west, z: fenceEnclosureZone.north })
-        const southEast = this.worldToMap({ x: fenceEnclosureZone.east, z: fenceEnclosureZone.south })
-
-        const element = document.createElement('div')
-        element.classList.add('fenced-zone')
-        element.innerHTML = /* html */`
-            <div class="name-container">
-                <div class="name">Fenced<br /> area</div>
-            </div>
-        `
-        element.style.left = `${northWest.x * 100}%`
-        element.style.top = `${northWest.y * 100}%`
-        element.style.width = `${(southEast.x - northWest.x) * 100}%`
-        element.style.height = `${(southEast.y - northWest.y) * 100}%`
-
-        this.element.append(element)
-    }
-
     setPlayer()
     {
         this.player = {}

@@ -52,6 +52,8 @@ import { Options } from './Options.js'
 import gsap from 'gsap'
 import { Map } from './Map.js'
 import { Train } from './World/Train.js'
+import { Points } from './Points.js'
+import { Auth } from './Auth.js'
 
 export class Game
 {
@@ -92,7 +94,7 @@ export class Game
         this.audio = new Audio()
         this.notifications = new Notifications()
         this.rayCursor = new RayCursor()
-        this.viewport = new Viewport(this.domElement)
+        this.viewport = new Viewport(this.domElement, this.quality)
         this.modals = new Modals()
         this.menu = new Menu()
         this.rendering = new Rendering()
@@ -137,7 +139,7 @@ export class Game
             [
                 [ 'foliageTexture',                        `foliage/foliageSDF.${compressedTextureExtension}${cb}`,                              compressedTextureFormat, (resource) => { resource.minFilter = THREE.NearestFilter; resource.magFilter = THREE.NearestFilter; resource.generateMipmaps = false; } ],
                 [ 'bushesReferences',                      `bushes/bushesReferences${compressedModelSuffix}.glb${cb}`,                           'gltf' ],
-                [ 'vehicle',                               `vehicle/revuelto${compressedModelSuffix}.glb${cb}`,                                  'gltf' ],
+                [ 'vehicle',                               `vehicle/revuelto-low${compressedModelSuffix}.glb${cb}`,                              'gltf' ],
                 [ 'playgroundVisual',                      `playground/playgroundVisual${compressedModelSuffix}.glb${cb}`,                       'gltf' ],
                 [ 'playgroundPhysical',                    `playground/playgroundPhysical${compressedModelSuffix}.glb${cb}`,                     'gltf' ],
                 [ 'flowersReferencesModel',                `flowers/flowersReferences${compressedModelSuffix}.glb${cb}`,                         'gltf' ],
@@ -156,7 +158,7 @@ export class Game
                 [ 'cherryTreesVisualModel',                `cherryTrees/cherryTreesVisual${compressedModelSuffix}.glb${cb}`,                     'gltf' ],
                 [ 'cherryTreesReferencesModel',            `cherryTrees/cherryTreesReferences${compressedModelSuffix}.glb${cb}`,                 'gltf' ],
                 [ 'sceneryModel',                          `scenery/scenery${compressedModelSuffix}.glb${cb}`,                                   'gltf' ],
-                [ 'spidermanModel',                        `spiderman/spiderman${compressedModelSuffix}.glb${cb}`,                              'gltf' ],
+                [ 'spidermanModel',                        `spiderman/spiderman-low${compressedModelSuffix}.glb${cb}`,                          'gltf' ],
                 [ 'areasModel',                            `areas/areas${compressedModelSuffix}.glb${cb}`,                                       'gltf' ],
                 [ 'poleLightsModel',                       `poleLights/poleLights${compressedModelSuffix}.glb${cb}`,                             'gltf' ],
                 [ 'whisperFlameTexture',                   `whispers/whisperFlame.${compressedTextureExtension}${cb}`,                           compressedTextureFormat, (resource) => { resource.minFilter = THREE.LinearFilter; resource.magFilter = THREE.LinearFilter; resource.generateMipmaps = false } ],
@@ -177,7 +179,7 @@ export class Game
                 [ 'timeMachineScreenMGSTexture',           `timeMachine/timeMachineScreenMGS.${compressedTextureExtension}${cb}`,                compressedTextureFormat, (resource) => { resource.minFilter = THREE.NearestFilter; resource.magFilter = THREE.NearestFilter; resource.generateMipmaps = false; resource.wrapS = THREE.ClampToEdgeWrapping; resource.wrapT = THREE.ClampToEdgeWrapping; resource.colorSpace = THREE.SRGBColorSpace; } ],
                 [ 'timeMachineScreenFolioTexture',         `timeMachine/timeMachineScreenFolio.${compressedTextureExtension}${cb}`,              compressedTextureFormat, (resource) => { resource.minFilter = THREE.NearestFilter; resource.magFilter = THREE.NearestFilter; resource.generateMipmaps = false; resource.wrapS = THREE.ClampToEdgeWrapping; resource.wrapT = THREE.ClampToEdgeWrapping; resource.colorSpace = THREE.SRGBColorSpace; } ],
                 [ 'characterModel',                        `character/character${compressedModelSuffix}.glb${cb}`,                               'gltf' ],
-                [ 'pandoraFenceModel', `fences/bambooFence.glb${cb}`, 'gltf' ],
+                [ 'pandoraFenceModel', `fences/bambooFence-low-draco.glb${cb}`, 'gltf' ],
                
             ],
             (toLoad, total) =>
@@ -209,7 +211,24 @@ export class Game
         this.title = new Title()
         // this.monitoring = new Monitoring()
         this.world.step(1)
+        this.points = new Points()
+        this.auth = new Auth()
         this.overlay = new Overlay()
+
+        // 极细小物件（< 50 三角形）的投影几乎不可见，却各自占一次阴影 draw call
+        this.scene.traverse((object) =>
+        {
+            if(!object.isMesh || !object.castShadow || !object.geometry)
+                return
+
+            const count = object.geometry.index ? object.geometry.index.count : object.geometry.attributes.position?.count
+            if(count && Math.floor(count / 3) * (object.isInstancedMesh ? object.count : 1) < 50)
+                object.castShadow = false
+        })
+
+        // 世界与主要材质就绪后再统一提升贴图各向异性过滤
+        this.rendering.setTextureQuality()
+        this.rendering.startAdaptiveQuality()
 
         // Pre-render if quality high
         if(this.quality.level === 0 && this.rendering.renderer.backend.isWebGPUBackend)

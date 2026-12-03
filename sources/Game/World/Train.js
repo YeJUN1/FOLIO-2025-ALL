@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { clamp } from '../utilities/maths.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Game } from '../Game.js'
 import { TrackPath } from './TrackPath.js'
 
@@ -206,13 +207,14 @@ export class Train
             {
                 const wheel = new THREE.Mesh(bigWheelGeo, wheelMat)
                 wheel.position.set(w.x, 0.9, zoff)
-                wheel.castShadow = true
+                wheel.castShadow = false
                 loco.add(wheel)
                 // 金属 rim
                 const rim = new THREE.Mesh(rimGeo, chromeMat)
                 rim.position.set(w.x, 0.9, zoff + (zoff > 0 ? 0.18 : -0.18))
                 rim.rotation.y = Math.PI * 0.5
                 loco.add(rim)
+                wheel.userData.spin = true
                 this._wheels.push(wheel)
             }
         }
@@ -221,17 +223,21 @@ export class Train
         for(const zoff of [1.3, -1.3])
         {
             const wheel = new THREE.Mesh(smallWheelGeo, wheelMat)
-            wheel.position.set(2.9, 0.45, zoff); wheel.castShadow = true
+            wheel.position.set(2.9, 0.45, zoff); wheel.castShadow = false
+            wheel.userData.spin = true
             loco.add(wheel); this._wheels.push(wheel)
         }
 
         loco.position.set(0, 0, 0)
+        // 合并同一材质的不旋转零件，把车头的 draw call 从二十多个降到材质数
+        this._mergeStaticParts(loco)
         this.group.add(loco)
         this.loco = loco
 
         // === 煤水车（车头后面，装煤和水）===
         const tender = this.buildTender()
         tender.position.x = -6.0
+        this._mergeStaticParts(tender)
         this.group.add(tender)
         this.tender = tender
 
@@ -290,7 +296,8 @@ export class Train
             for(const zoff of [1.2, -1.2])
             {
                 const wheel = new THREE.Mesh(wheelGeo, wheelMat)
-                wheel.position.set(w.x, 0.4, zoff); wheel.castShadow = true
+                wheel.position.set(w.x, 0.4, zoff); wheel.castShadow = false
+                wheel.userData.spin = true
                 g.add(wheel); this._wheels.push(wheel)
             }
         }
@@ -335,7 +342,6 @@ export class Train
         // 车身中部金色横条纹
         const stripe = new THREE.Mesh(new THREE.BoxGeometry(carLen + 0.01, 0.18, 2.61), stripeMat)
         stripe.position.y = 1.9; g.add(stripe)
-
         // 窗户 —— 每侧 4 扇
         const winCount = 4
         for(let i = 0; i < winCount; i++)
@@ -375,13 +381,69 @@ export class Train
             {
                 const wheel = new THREE.Mesh(wheelGeo, wheelMat)
                 wheel.position.set(wp.x, 0.45, zoff)
-                wheel.castShadow = true
+                wheel.castShadow = false
+                wheel.userData.spin = true
                 g.add(wheel)
                 this._wheels.push(wheel)
             }
         }
 
+        this._mergeStaticParts(g)
+
         return g
+    }
+
+    /**
+     * 按材质合并车厢内「不旋转」的零件
+     * 火车整车 106 个网格、30 种材质，几乎每个小件都是一次 draw call 和一次阴影绘制。
+     * 同一节车厢内材质相同的零件合并成一个几何体后，车头/煤水车/每节车厢都只剩材质数量个网格。
+     * 车轮要单独绕自身轴旋转（userData.spin），保持独立不参与合并。
+     */
+    _mergeStaticParts(group)
+    {
+        const buckets = new Map()
+
+        for(const child of [ ...group.children ])
+        {
+            if(!child.isMesh || child.userData.spin)
+                continue
+
+            if(!buckets.has(child.material))
+                buckets.set(child.material, [])
+
+            buckets.get(child.material).push(child)
+        }
+
+        for(const [ material, meshes ] of buckets)
+        {
+            if(meshes.length < 2)
+                continue
+
+            const geometries = []
+            let castShadow = false
+            let receiveShadow = false
+
+            for(const mesh of meshes)
+            {
+                mesh.updateMatrix()
+                const geometry = mesh.geometry.clone()
+                geometry.applyMatrix4(mesh.matrix)
+                geometries.push(geometry)
+
+                castShadow = castShadow || mesh.castShadow
+                receiveShadow = receiveShadow || mesh.receiveShadow
+
+                group.remove(mesh)
+            }
+
+            const merged = new THREE.Mesh(mergeGeometries(geometries), material)
+            merged.castShadow = castShadow
+            merged.receiveShadow = receiveShadow
+            group.add(merged)
+
+            for(const geometry of geometries)
+                geometry.dispose()
+        }
     }
 
     update()

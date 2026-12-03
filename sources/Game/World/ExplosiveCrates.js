@@ -2,12 +2,14 @@ import * as THREE from 'three/webgpu'
 import gsap from 'gsap'
 import { Game } from '../Game.js'
 import { InstancedGroup } from '../InstancedGroup.js'
+import { Events } from '../Events.js'
 
 export class ExplosiveCrates
 {
     constructor()
     {
         this.game = Game.getInstance()
+        this.events = new Events()
 
         // Base and references
         const [ base, references ] = InstancedGroup.getBaseAndReferencesFromInstances(this.game.resources.explosiveCratesModel.scene.children)
@@ -144,6 +146,9 @@ export class ExplosiveCrates
 
             // Achievements
             this.game.achievements.setProgress('explosiveCrates', crate.id)
+
+            // Points
+            this.events.trigger('explode', [ crate ])
         })
     }
 

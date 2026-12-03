@@ -223,6 +223,15 @@ export class Reveal
 
             this.game.menu.preopen()
 
+            // 进入完成后再空闲预热剩余材质管线，避免探索过程中首次出现某种材质时卡顿。
+            // 放在这里而不是加载阶段，是因为它会占用主线程，不能计入进入时间
+            const warmup = () => this.game.rendering.warmup()
+
+            if('requestIdleCallback' in window)
+                requestIdleCallback(warmup, { timeout: 2500 })
+            else
+                window.setTimeout(warmup, 1200)
+
             this.game.ticker.events.off('tick', this.update)
         }
 

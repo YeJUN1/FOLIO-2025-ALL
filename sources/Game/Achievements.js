@@ -451,6 +451,9 @@ export class Achievements
                     // Sound
                     this.sounds.achieve.play()
 
+                    // Points
+                    this.events.trigger('achieved', [ achievement ])
+
                     // Notification
                     const html = /* html */`
                         <div class="top">

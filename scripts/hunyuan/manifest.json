@@ -307,6 +307,18 @@
             "normalize": { "axis": "y", "target": 1.2 },
             "rotationFix": [0, 0, 0],
             "collider": "cuboid"
+        },
+        {
+            "key": "agentAria",
+            "name": "智能体拟人形象",
+            "enabled": true,
+            "output": "agent",
+            "prompt": "科幻拟人化人工智能少女机器人，全身完整角色，站立姿态，高约1.6米，纤细流线型白色陶瓷外壳，深灰色关节与内衬，胸口与太阳穴处有青色发光纹路，头部为光滑圆润面罩，面罩上有一对柔和的青色发光眼，流线型短发头壳，肩部与腰侧有细窄青色发光条，背部有小巧悬浮推进器，双手自然下垂，表情平静友好，低多边形简洁造型，边缘干净利落，无底座，无背景，无地面，真实比例，适合电子游戏角色",
+            "normalize": { "axis": "y", "target": 1.6 },
+            "rotationFix": [0, 0, 0],
+            "collider": "none",
+            "simplify": { "ratio": 0.03, "error": 0.003 },
+            "notes": "ARIA 的第二套可切换形象（拟人化 AI 角色），输出到 static/agent/；玩家在 Options 菜单里切换"
         }
     ]
 }

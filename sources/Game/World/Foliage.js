@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { remap } from '../utilities/maths.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { alea } from 'seedrandom'
+import { freezeMatrix } from '../utilities/freezeMatrix.js'
 
 const rng = new alea('foliage')
 
@@ -33,6 +34,7 @@ export class Foliage
 
     setGeometry()
     {
+        // 画质优先：恢复 80 片交叉面片，树冠轮廓和通透感更自然
         const count = 80
         const planes = []
 
@@ -199,6 +201,8 @@ export class Foliage
         this.mesh.count = this.transformMatrices.length
         this.mesh.frustumCulled = false
         this.game.scene.add(this.mesh)
+        // 实例矩阵通过独立 attribute 上传，网格本身不移动，冻结场景矩阵更新
+        freezeMatrix(this.mesh)
 
         this.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(this.mesh.count * 16), 16)
         this.instanceMatrix.setUsage(THREE.StaticDrawUsage)

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { Foliage } from './Foliage.js'
 import { color, uniform } from 'three/tsl'
+import { freezeMatrix } from '../utilities/freezeMatrix.js'
 
 export class Trees
 {
@@ -50,19 +51,49 @@ export class Trees
     setBodies()
     {
         this.game.materials.updateObject(this.modelParts.body)
-        this.bodies = new THREE.InstancedMesh(this.modelParts.body.geometry, this.modelParts.body.material, this.references.length)
-        this.bodies.instanceMatrix.setUsage(THREE.StaticDrawUsage)
-        this.bodies.castShadow = true
-        this.bodies.receiveShadow = true
-        
-        let i = 0
+
+        const geometry = this.modelParts.body.geometry
+        const material = this.modelParts.body.material
+
+        // 按 32m 空间网格拆分实例：整片树林做成一个 InstancedMesh 时包围球覆盖全图，
+        // 永远无法被视锥剔除，主 pass 与阴影 pass 都要处理全部树木三角形。
+        // 拆成小网格后只有视野附近的格子参与绘制。
+        const cellSize = 32
+        const cells = new Map()
+
         for(const treeReference of this.references)
         {
-            this.bodies.setMatrixAt(i, treeReference.matrix)
-            i++
+            const x = treeReference.matrix.elements[12]
+            const z = treeReference.matrix.elements[14]
+            const key = `${Math.floor(x / cellSize)}_${Math.floor(z / cellSize)}`
+
+            if(!cells.has(key))
+                cells.set(key, [])
+
+            cells.get(key).push(treeReference)
         }
 
-        this.game.scene.add(this.bodies)
+        this.bodies = []
+
+        for(const references of cells.values())
+        {
+            const bodies = new THREE.InstancedMesh(geometry, material, references.length)
+            bodies.instanceMatrix.setUsage(THREE.StaticDrawUsage)
+            bodies.castShadow = true
+            bodies.receiveShadow = true
+
+            for(let i = 0; i < references.length; i++)
+                bodies.setMatrixAt(i, references[i].matrix)
+
+            bodies.instanceMatrix.needsUpdate = true
+            bodies.computeBoundingSphere()
+
+            this.game.scene.add(bodies)
+            // 树干实例矩阵是 StaticDrawUsage 且网格本身不移动，冻结后跳过每帧矩阵遍历
+            freezeMatrix(bodies)
+
+            this.bodies.push(bodies)
+        }
     }
 
     setLeaves()

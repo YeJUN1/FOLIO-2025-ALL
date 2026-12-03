@@ -4,6 +4,7 @@ import { color, float, Fn, hash, instancedArray, instanceIndex, materialNormal, 
 import { remap } from '../utilities/maths.js'
 import gsap from 'gsap'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
+import { freezeMatrix } from '../utilities/freezeMatrix.js'
 
 export class Leaves
 {
@@ -282,6 +283,8 @@ export class Leaves
         this.mesh.receiveShadow = true
         this.mesh.renderOrder = 2
         this.game.scene.add(this.mesh)
+        // 落叶位置由着色器计算，网格自身不移动，冻结矩阵更新
+        freezeMatrix(this.mesh)
     }
 
     explode(coordinates, radius)

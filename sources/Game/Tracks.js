@@ -79,14 +79,13 @@ export class Tracks
         this.camera.position.z = this.focusPoint.y
 
         // Render
-        const rendererState = THREE.RendererUtils.resetRendererState(this.game.rendering.renderer)
+        const rendering = this.game.rendering
+        const rendererState = rendering.beginOffscreenRender()
 
-        this.game.rendering.renderer.setPixelRatio(1)
-        this.game.rendering.renderer.setRenderTarget(this.renderTarget)
-        this.game.rendering.renderer.render(this.scene, this.camera)
-        this.game.rendering.renderer.setRenderTarget(null)
+        rendering.renderer.setRenderTarget(this.renderTarget)
+        rendering.renderer.render(this.scene, this.camera)
 
-        THREE.RendererUtils.restoreRendererState(this.game.rendering.renderer, rendererState)
+        rendering.endOffscreenRender(rendererState)
     }
 }
 

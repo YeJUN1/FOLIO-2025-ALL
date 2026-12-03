@@ -20,16 +20,30 @@ export class Lighting
         this.colorUniform = uniform(color('#ffffff'))
         this.intensityUniform = uniform(1)
         this.count = 1
-        // 光照与阴影降频：每 2 帧更新一次（~30Hz）。光照方向由 dayCycles 缓慢驱动，
-        // 阴影贴图重渲成本（顶点吞吐 + 填充）由此摊薄一半；动态物体影子最多滞后 2 帧（<34ms）。
-        this.updateInterval = 2
+        // 光照与阴影降频：每 3 帧更新一次（~20Hz）。光照方向由 dayCycles 缓慢驱动
+        // （一整天 240 秒，太阳每秒约 1.5°），阴影贴图重渲成本（顶点吞吐 + 填充）
+        // 由此摊薄到 1/3；动态物体影子最多滞后 3 帧（约 50ms），肉眼不可察。
+        // 帧率已经吃紧时（最近 60 帧慢帧占比高）再放宽到每 5 帧一次，把「每 3 帧一次的
+        // 阴影尖峰」摊薄；恢复流畅后再回到 3 帧，避免长期牺牲影子跟随感。
+        this.updateInterval = 3
+        this.updateIntervalMin = 3
+        this.updateIntervalMax = 5
         this.updateCount = 0
-        this.mapSize = this.game.quality.level === 0 ? 1536 : 512
         this.shadowAmplitude = this.game.view.optimalArea.radius
         this.depth = this.game.view.optimalArea.radius * 2
         this.shadowBias = -0.001
         this.shadowNormalBias = 0.1
         this.shadowRadius = this.game.quality.level === 0 ? 3 : 2
+
+        // 阴影分辨率档位：自适应控制器按帧率在这些档位间升降
+        // 画质优先：高画质最高 8192²（深度图约 256 MB），掉帧时依次降到 4096² / 2048²；
+        // 上限还要受 GPU 的 maxTextureSize 约束，避免超限分配失败
+        const maxTextureSize = this.game.rendering.renderer.backend?.device?.limits?.maxTextureDimension2D || 8192
+        this.shadowMapMaxSize = Math.min(8192, maxTextureSize)
+        this.shadowMapSteps = this.game.quality.level === 0 ? [ this.shadowMapMaxSize, 4096, 2048 ] : [ 1024, 512 ]
+        this.shadowMapMax = this.shadowMapSteps[0]
+        this.shadowMapMin = this.shadowMapSteps[this.shadowMapSteps.length - 1]
+        this.mapSize = this.shadowMapMax
 
         if(this.game.debug.active)
         {
@@ -46,6 +60,14 @@ export class Lighting
 
         this.game.ticker.events.on('tick', () =>
         {
+            // 阴影刷新频率自适应：慢帧多时 3 → 5 帧，恢复后再降回来（带迟滞，避免来回抖动）
+            const slowRatio = this.game.ticker.slowRatio
+
+            if(slowRatio > 0.3 && this.updateInterval < this.updateIntervalMax)
+                this.updateInterval = this.updateIntervalMax
+            else if(slowRatio < 0.1 && this.updateInterval > this.updateIntervalMin)
+                this.updateInterval = this.updateIntervalMin
+
             this.updateCount = (this.updateCount + 1) % this.updateInterval
 
             if(this.updateCount === 0)
@@ -54,9 +76,10 @@ export class Lighting
 
         this.game.quality.events.on('change', () =>
         {
-            this.mapSize = this.game.quality.level === 0 ? 1536 : 512
-            this.light.shadow.mapSize.set(this.mapSize, this.mapSize)
-            this.light.shadow.needsUpdate = true
+            this.shadowMapSteps = this.game.quality.level === 0 ? [ this.shadowMapMaxSize, 4096, 2048 ] : [ 1024, 512 ]
+            this.shadowMapMax = this.shadowMapSteps[0]
+            this.shadowMapMin = this.shadowMapSteps[this.shadowMapSteps.length - 1]
+            this.setShadowMapSize(this.shadowMapMax)
         })
 
         this.game.viewport.events.on('throttleChange', () =>
@@ -165,6 +188,27 @@ export class Lighting
             this.debugPanel.addBinding(this.directionHelper, 'visible', { label: 'directionHelper' })
             this.debugPanel.addBinding(this.shadowHelper, 'visible', { label: 'shadowHelper' })
         }
+    }
+
+    /**
+     * 调整阴影贴图分辨率。
+     * WebGPU/TSL 阴影节点每帧会按 shadow.mapSize 调用 shadowMap.setSize()，
+     * 所以这里只需更新尺寸并标记重渲，不能释放 shadow.map（节点内部仍持有它）。
+     */
+    setShadowMapSize(size)
+    {
+        size = Math.max(this.shadowMapMin, Math.min(this.shadowMapMax, size))
+
+        if(size === this.mapSize)
+            return false
+
+        this.mapSize = size
+        this.light.shadow.mapSize.set(size, size)
+
+        this.light.shadow.map?.setSize(size, size)
+        this.light.shadow.needsUpdate = true
+
+        return true
     }
 
     updateShadow()

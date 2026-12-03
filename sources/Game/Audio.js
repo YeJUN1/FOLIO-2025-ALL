@@ -78,7 +78,9 @@ export class Audio
             autoplay: (this.initiated && options.autoplay) ?? false,
             loop: options.loop ?? false,
             volume: options.volume ?? 0.5,
-            preload: options.preload ?? true,
+            // 默认不预加载：全部音效约 2.6 MB / 86 个请求，如果和模型、贴图同时抢带宽，
+            // 首屏进入会明显变慢。首次播放时由 item.play() 里的 howl.load() 懒加载
+            preload: options.preload ?? false,
             onloaderror: () =>
             {
                 console.error(`Audio > Load error > ${options.path}`, options)
@@ -98,7 +100,7 @@ export class Audio
         item.lastPlay = -Infinity
         item.onPlaying = options.onPlaying ?? null
         item.onPlay = options.onPlay ?? null
-        item.loaded = options.preload ?? true
+        item.loaded = options.preload ?? false
         item.autoplay = options.autoplay ?? false
         item.playing = (this.initiated && options.autoplay) ?? false
         item.id = group.items.length
@@ -250,7 +252,12 @@ export class Audio
 
         if(import.meta.env.VITE_MUSIC)
         {
-            this.playlist.play()
+            // 音乐单曲约 1.5 MB：进入瞬间正是模型/材质最忙的时候，推迟 2 秒再拉取，
+            // 把带宽让给进入动画，用户几乎察觉不到
+            gsap.delayedCall(2, () =>
+            {
+                this.playlist.play()
+            })
         }
     }
 

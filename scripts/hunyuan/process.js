@@ -34,8 +34,8 @@ const options = {
 
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'))
 const rawDirectory = path.join(projectRoot, 'resources', 'hunyuan-raw')
-const outputDirectory = path.join(projectRoot, 'static', 'garden')
-const gltfTransformBin = path.join(projectRoot, 'node_modules', '.bin', 'gltf-transform')
+const getOutputDirectory = asset => path.join(projectRoot, 'static', asset.output || 'garden')
+const gltfTransformBin = path.join(projectRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'gltf-transform.cmd' : 'gltf-transform')
 
 // 减面默认参数（可被 manifest.defaults.simplify 或资产级 simplify 覆盖，资产级 simplify:false 可禁用）：
 // 混元高模约 50 万三角形/件，实时渲染时主画面 + 阴影贴图两份顶点吞吐是最大性能瓶颈。
@@ -328,6 +328,7 @@ async function processAsset(asset)
             extension.dispose()
     }
 
+    const outputDirectory = getOutputDirectory(asset)
     fs.mkdirSync(outputDirectory, { recursive: true })
     const output = path.join(outputDirectory, `${asset.key}.glb`)
     await io.write(output, doc)
@@ -350,6 +351,7 @@ async function processAsset(asset)
 
 async function compress(asset)
 {
+    const outputDirectory = getOutputDirectory(asset)
     const input = path.join(outputDirectory, `${asset.key}.glb`)
     const output = path.join(outputDirectory, `${asset.key}-compressed.glb`)
 
@@ -371,7 +373,7 @@ async function compress(asset)
                 '--quantize-color', '2',
                 '--quantize-generic', '2'
             ],
-            { cwd: projectRoot }
+            { cwd: projectRoot, shell: process.platform === 'win32' }
         )
 
         command.stdout.on('data', data => console.log(`  ${data.toString().trim()}`))
@@ -422,9 +424,9 @@ async function main()
             await compress(result.asset)
     }
 
-    console.log(`\n完成 ${processed.length} 个资产 → static/garden/`)
+    console.log(`\n完成 ${processed.length} 个资产`)
     if(processed.length)
-        console.log('下一步：编辑 static/garden/scene.json 摆放布局，然后 npm run dev 查看')
+        console.log(`输出目录：${[...new Set(processed.map(result => path.relative(projectRoot, path.dirname(result.output))))].join('、')}`)
 }
 
 main().catch(error =>

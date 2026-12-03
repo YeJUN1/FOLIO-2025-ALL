@@ -106,6 +106,14 @@ export class Objects
                 object.visual.object3D.position.copy(object.physical.body.translation())
                 object.visual.object3D.quaternion.copy(object.physical.body.rotation())
             }
+
+            // 固定刚体的视觉模型永不移动：写入一次局部矩阵后停止逐帧重组。
+            // 只冻结根节点，子节点仍可被脚本动画驱动（如计时器、起跑灯）。
+            if(object.physical.type === 'fixed')
+            {
+                object.visual.object3D.updateMatrix()
+                object.visual.object3D.matrixAutoUpdate = false
+            }
         }
 
         return object
@@ -317,7 +325,20 @@ export class Objects
         }
         this.list.forEach((_object) =>
         {
-            const position = _object.physical ? _object.physical.body.translation() : null
+            // 固定刚体（围栏、场景装饰等）永远不会移动：
+            // 跳过每帧的 body.translation() WASM 调用与位置/旋转同步。
+            // Rapier 的 fixed body isSleeping() 恒为 false，若不过滤会白白同步数百个对象。
+            if(!_object.physical || _object.physical.type === 'fixed')
+                return
+
+            const body = _object.physical.body
+
+            // 睡眠中的动态物体同样不会移动（也不会再沉入水里），
+            // 只在 needsUpdate 时读取一次变换，省掉每帧的 WASM 调用与向量分配。
+            if(!_object.needsUpdate && body.isSleeping())
+                return
+
+            const position = body.translation()
 
             // Apply physical to visual
             if(

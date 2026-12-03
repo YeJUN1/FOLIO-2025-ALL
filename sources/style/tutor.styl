@@ -1,0 +1,193 @@
+.tutor-overlay
+    position fixed
+    inset 0
+    z-index 90
+    display flex
+    align-items center
+    justify-content center
+    padding 24px
+    background rgba(3, 7, 12, 0.72)
+    backdrop-filter blur(10px)
+    opacity 0
+    pointer-events none
+    transition opacity 0.22s ease
+    color #eaf2fb
+
+    *
+        box-sizing border-box
+
+    &.is-visible
+        opacity 1
+        pointer-events auto
+
+    .tutor-panel
+        position relative
+        display flex
+        flex-direction column
+        width calc(100vw - 48px)
+        max-width 1240px
+        height calc(100vh - 48px)
+        max-height 860px
+        background #0c1117
+        border 1px solid rgba(255, 255, 255, 0.14)
+        border-radius 16px
+        overflow hidden
+        box-shadow 0 30px 90px #000000aa, 0 0 0 1px #00000066
+        transform translateY(10px) scale(0.995)
+        transition transform 0.22s ease
+
+    &.is-visible .tutor-panel
+        transform none
+
+    .tutor-head
+        display flex
+        align-items center
+        justify-content space-between
+        gap 16px
+        flex 0 0 auto
+        padding 10px 16px
+        background linear-gradient(180deg, #ffffff0d, #ffffff05)
+        border-bottom 1px solid rgba(255, 255, 255, 0.1)
+
+    .tutor-title
+        display flex
+        align-items center
+        gap 10px
+        font-weight 900
+        font-size 14px
+        letter-spacing 0.06em
+
+    .tutor-dot
+        width 8px
+        height 8px
+        border-radius 50%
+        background #7ef2ff
+        box-shadow 0 0 12px #7ef2ff
+        animation tutorPulse 2.2s ease-in-out infinite
+
+    .tutor-actions
+        display flex
+        align-items center
+        gap 14px
+
+    .tutor-context
+        max-width 360px
+        overflow hidden
+        padding 4px 10px
+        border 1px solid rgba(126, 242, 255, 0.22)
+        border-radius 999px
+        background rgba(126, 242, 255, 0.08)
+        color #9fd8ff
+        font-size 11px
+        font-weight 700
+        text-overflow ellipsis
+        white-space nowrap
+
+        &:empty
+            display none
+
+    .tutor-link
+        color #9fd8ff
+        font-size 12px
+        font-weight 700
+        text-decoration none
+        opacity 0.85
+        transition opacity 0.15s
+
+        &:hover
+            opacity 1
+
+    .tutor-close
+        width 32px
+        height 32px
+        display flex
+        align-items center
+        justify-content center
+        padding 0
+        background rgba(255, 255, 255, 0.06)
+        border 1px solid rgba(255, 255, 255, 0.12)
+        border-radius 50%
+        color #eaf2fb
+        font-size 20px
+        line-height 1
+        cursor pointer
+        transition background 0.15s, border-color 0.15s
+
+        &:hover
+            background rgba(255, 255, 255, 0.12)
+            border-color rgba(255, 255, 255, 0.24)
+
+    .tutor-body
+        position relative
+        flex 1
+        min-height 0
+        background #080c11
+
+    .js-tutor-frame
+        display block
+        width 100%
+        height 100%
+        border 0
+        background #0c1117
+
+    .tutor-status
+        position absolute
+        inset 0
+        z-index 1
+        display flex
+        flex-direction column
+        align-items center
+        justify-content center
+        gap 10px
+        padding 32px
+        text-align center
+        font-size 13px
+        color #9fb2c7
+        background rgba(8, 12, 17, 0.94)
+
+        &[hidden]
+            display none
+
+        &.is-offline
+            background rgba(8, 12, 17, 0.98)
+
+    .tutor-offline-title
+        font-weight 900
+        font-size 16px
+        color #ffb4a8
+
+    .tutor-offline-text
+        max-width 420px
+        line-height 1.6
+
+    .tutor-offline-link
+        margin-top 4px
+        padding 8px 16px
+        background #7ef2ff
+        border-radius 999px
+        color #06222b
+        font-size 12px
+        font-weight 900
+        text-decoration none
+
+@media (max-width: 700px)
+    .tutor-overlay
+        padding 0
+
+        .tutor-panel
+            width 100vw
+            height 100vh
+            border 0
+            border-radius 0
+
+        .tutor-context
+            display none
+
+@keyframes tutorPulse
+    0%, 100%
+        opacity 0.55
+        transform scale(0.85)
+
+    50%
+        opacity 1
+        transform scale(1.15)

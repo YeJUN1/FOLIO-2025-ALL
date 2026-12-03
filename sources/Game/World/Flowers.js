@@ -5,6 +5,7 @@ import { remap, smoothstep } from '../utilities/maths.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { alea } from 'seedrandom'
+import { freezeMatrix } from '../utilities/freezeMatrix.js'
 
 const rng = new alea('flowers')
 
@@ -158,6 +159,8 @@ export class Flowers
         this.mesh.count = this.transformMatrices.length
         this.mesh.frustumCulled = false
         this.game.scene.add(this.mesh)
+        // 花的位置由实例数据与着色器决定，网格自身不移动，冻结矩阵更新
+        freezeMatrix(this.mesh)
 
         this.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(this.mesh.count * 16), 16)
         this.instanceMatrix.setUsage(THREE.StaticDrawUsage)

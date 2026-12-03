@@ -53,7 +53,9 @@ export class KonamiCode
     {
         const files = [
             'vehicle/oldSchool.glb',
-            'vehicle/revuelto.glb'
+            // 构建体积优化：独立低精度 Draco 车模（30% 面数）
+            // 不能复用开局车辆的 URL：destroy() 会清空三角缓存里的同一个场景，即使加查询串也会拿到空场景
+            'vehicle/revuelto-konami.glb'
         ]
         
         const resources = await this.game.resourcesLoader.load([

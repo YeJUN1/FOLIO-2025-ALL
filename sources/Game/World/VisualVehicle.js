@@ -86,7 +86,14 @@ export class VisualVehicle
             if(child.isMesh)
             {
                 child.receiveShadow = true
-                child.castShadow = true
+
+                // 阴影只保留大件与车轮：灯罩、铭牌、排气、内饰小件等投影在车底阴影里
+                // 几乎看不出来，但每个网格都会让阴影贴图 pass 多一次 draw call。
+                // 29 个车身网格 + 4 组车轮，投射阴影的网格从约 59 个降到约 20 个。
+                const geometry = child.geometry
+                const triangleCount = Math.floor((geometry.index ? geometry.index.count : geometry.attributes.position.count) / 3)
+                child.castShadow = triangleCount >= 1500 || /^wheel/i.test(child.name)
+
                 child.material.shadowSide = THREE.BackSide
             }
 
@@ -106,7 +113,6 @@ export class VisualVehicle
         this.game.materials.updateObject(this.parts.chassis)
         this.game.scene.add(this.parts.chassis)
 
-        // #region debug-point V:body-offset
         // revuelto.glb 的 chassis 节点没有 y 位移（default.glb 有 +0.907），整车车身几何体落在原点下方
         // （车身最低 y≈-0.97、bodyPainted 底 y≈-0.94），而物理刚体原点落在「悬挂连接点」高度
         // （静止时 ≈ 地面 + 0.835）。两者相差 0.16，导致车身视觉下陷进地面约 10cm。
@@ -116,7 +122,6 @@ export class VisualVehicle
         this.bodyOffsetY = 0.16
         for(const child of this.parts.chassis.children)
             child.position.y += this.bodyOffsetY
-        // #endregion
 
         // Blinker left
         if(this.parts.blinkerLeft)

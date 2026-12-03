@@ -199,14 +199,13 @@ export class Noises
 		// Render
 		this.quadMesh.material = material
 		
-		const rendererState = THREE.RendererUtils.resetRendererState(this.game.rendering.renderer)
+		const rendering = this.game.rendering
+		const rendererState = rendering.beginOffscreenRender()
 
-        this.game.rendering.renderer.setPixelRatio(1)
-		this.game.rendering.renderer.setRenderTarget(renderTarget)
-		this.quadMesh.render(this.game.rendering.renderer)
-        this.game.rendering.renderer.setRenderTarget(null)
+		rendering.renderer.setRenderTarget(renderTarget)
+		this.quadMesh.render(rendering.renderer)
 
-		THREE.RendererUtils.restoreRendererState(this.game.rendering.renderer, rendererState)
+		rendering.endOffscreenRender(rendererState)
 	}
 
 	setPerlin()
@@ -239,14 +238,13 @@ export class Noises
 		// Render
 		this.quadMesh.material = material
 		
-		const rendererState = THREE.RendererUtils.resetRendererState(this.game.rendering.renderer)
+		const rendering = this.game.rendering
+		const rendererState = rendering.beginOffscreenRender()
 
-        this.game.rendering.renderer.setPixelRatio(1)
-		this.game.rendering.renderer.setRenderTarget(renderTarget)
-		this.quadMesh.render(this.game.rendering.renderer)
-        this.game.rendering.renderer.setRenderTarget(null)
+		rendering.renderer.setRenderTarget(renderTarget)
+		this.quadMesh.render(rendering.renderer)
 
-		THREE.RendererUtils.restoreRendererState(this.game.rendering.renderer, rendererState)
+		rendering.endOffscreenRender(rendererState)
 	}
 
 	setHash()
@@ -281,13 +279,12 @@ export class Noises
 		// Render
 		this.quadMesh.material = material
 		
-		const rendererState = THREE.RendererUtils.resetRendererState(this.game.rendering.renderer)
+		const rendering = this.game.rendering
+		const rendererState = rendering.beginOffscreenRender()
 
-        this.game.rendering.renderer.setPixelRatio(1)
-		this.game.rendering.renderer.setRenderTarget(renderTarget)
-		this.quadMesh.render(this.game.rendering.renderer)
-        this.game.rendering.renderer.setRenderTarget(null)
+		rendering.renderer.setRenderTarget(renderTarget)
+		this.quadMesh.render(rendering.renderer)
 
-		THREE.RendererUtils.restoreRendererState(this.game.rendering.renderer, rendererState)
+		rendering.endOffscreenRender(rendererState)
 	}
 }

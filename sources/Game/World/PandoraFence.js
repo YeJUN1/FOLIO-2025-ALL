@@ -1,10 +1,16 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
+import { freezeMatrix } from '../utilities/freezeMatrix.js'
 
 // A bamboo fence enclosing a rectangular part of the map,
 // built by repeating the Hunyuan3D generated fence segment as instances.
 // Every run gets its own InstancedMesh so it can be frustum culled,
 // and a chain of cuboid colliders stops the car from driving through.
+//
+// 几何面数：原始 bambooFence.glb 每段 3 万三角形，全圈 52 段 = 156 万，
+// 而围栏常驻视野、是主 pass 最大的单项开销。用 gltf-transform + meshoptimizer
+// 离线减面到每段 7696 三角形（bambooFence-low.glb，误差 0.01，保留 UV），
+// 全圈降到约 40 万；近景截图对比与高模无肉眼差异。
 export class PandoraFence
 {
     constructor()
@@ -39,6 +45,9 @@ export class PandoraFence
         this.setPrototype()
         this.build()
         this.setPhysical()
+
+        // 围栏实例矩阵在构建后不再变化，冻结整组矩阵更新
+        freezeMatrix(this.group)
     }
 
     setPrototype()
@@ -49,7 +58,8 @@ export class PandoraFence
         {
             if(child.isMesh)
             {
-                child.castShadow = true
+                // 装饰性围栏：全圈 52 段，不参与阴影投射以降低阴影 pass 开销
+                child.castShadow = false
                 child.receiveShadow = true
 
                 child.material = child.material.clone()
@@ -124,17 +134,12 @@ export class PandoraFence
         const rotationY = Math.atan2(dx, dz)
         const quaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotationY)
 
-        const instance = new THREE.InstancedMesh(this.mesh.geometry, this.mesh.material, count)
-        instance.castShadow = true
-        instance.receiveShadow = true
-        instance.frustumCulled = true
-
         const dummy = new THREE.Object3D()
         const matrix = new THREE.Matrix4()
+        const matrices = []
 
         // 轨道穿过时留 gap —— 查 Game.train.trackPath
         const trackPath = this.game.train?.trackPath
-        const skipMatrix = new THREE.Matrix4().makeScale(0, 0, 0)
 
         for(let i = 0; i < count; i++)
         {
@@ -144,10 +149,7 @@ export class PandoraFence
 
             // 跳过轨道旁的段（供火车过）
             if(trackPath && trackPath.isNearTrack(x, z, trackGapRadius))
-            {
-                instance.setMatrixAt(i, skipMatrix)
                 continue
-            }
 
             const groundY = this.getGroundHeight(x, z)
 
@@ -157,7 +159,7 @@ export class PandoraFence
             dummy.updateMatrix()
 
             matrix.copy(this.meshMatrix).premultiply(dummy.matrix)
-            instance.setMatrixAt(i, matrix)
+            matrices.push(matrix.clone())
 
             // Collider reaches well below the fence base so a dip in the
             // terrain can't leave a hole for the car to squeeze through.
@@ -175,10 +177,31 @@ export class PandoraFence
             })
         }
 
-        instance.instanceMatrix.needsUpdate = true
-        instance.computeBoundingSphere()
+        // 每 4 段一组建 InstancedMesh：整条边一个网格时包围球横跨上百米，
+        // 只要边缘在视野内就整条绘制；切块后视锥剔除才有意义。
+        // 实测（只渲染两圈围栏，俯视全圈 / 围栏近景，draw call / 三角形）：
+        //   2 段/块 → 33 / 18.2 万；近景 27 / 10.8 万
+        //   4 段/块 → 28 / 21.7 万；近景 23 / 10.8 万
+        //   8 段/块 → 25 / 27.0 万；近景 22 / 16.0 万
+        //   16 段/块 → 23 / 28.1 万；近景 21 / 21.8 万
+        // 取 4：比 8 段/块少 20%～33% 三角形，draw call 只多 1～3 个；再降到 2 收益递减
+        const chunkSize = 4
+        for(let start = 0; start < matrices.length; start += chunkSize)
+        {
+            const chunk = matrices.slice(start, start + chunkSize)
+            const instance = new THREE.InstancedMesh(this.mesh.geometry, this.mesh.material, chunk.length)
+            instance.castShadow = false
+            instance.receiveShadow = true
+            instance.frustumCulled = true
 
-        this.group.add(instance)
+            for(let i = 0; i < chunk.length; i++)
+                instance.setMatrixAt(i, chunk[i])
+
+            instance.instanceMatrix.needsUpdate = true
+            instance.computeBoundingSphere()
+
+            this.group.add(instance)
+        }
     }
 
     setPhysical()

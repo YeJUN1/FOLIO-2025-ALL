@@ -58,7 +58,7 @@
 
   <!-- ===== 陈艾琳（你）x[-96,-12] z[-6,46] 加粗强调 ===== -->
   <rect x="0" y="360" width="336" height="208" fill="rgba(0,105,92,0.16)" stroke="#00695c" stroke-width="4"/>
-  <text x="168" y="440" text-anchor="middle" font-size="17" font-weight="bold" fill="#004d40">陈艾琳（你）</text>
+  <text x="168" y="440" text-anchor="middle" font-size="17" font-weight="bold" fill="#004d40">陈艾琳</text>
   <text x="168" y="460" text-anchor="middle" font-size="10" fill="#004d40">x[-96,-12] z[-6,46]</text>
   <!-- 出生点 -->
   <circle cx="180" cy="468" r="6" fill="#00e676" stroke="#004d40" stroke-width="2"/>
@@ -97,11 +97,11 @@
     <rect x="176" y="0" width="16" height="11" fill="rgba(239,108,0,0.12)" stroke="#ef6c00" stroke-width="2"/><text x="197" y="10">唐一琳</text>
     <rect x="272" y="0" width="16" height="11" fill="rgba(0,131,143,0.13)" stroke="#00838f" stroke-width="2"/><text x="293" y="10">丁浩宸</text>
     <rect x="368" y="0" width="16" height="11" fill="rgba(57,73,171,0.12)" stroke="#3949ab" stroke-width="2"/><text x="389" y="10">龚浩翔</text>
-    <rect x="464" y="0" width="16" height="11" fill="rgba(0,105,92,0.16)" stroke="#00695c" stroke-width="2.5"/><text x="485" y="10" font-weight="bold" fill="#004d40">陈艾琳(你)</text>
+    <rect x="464" y="0" width="16" height="11" fill="rgba(0,105,92,0.16)" stroke="#00695c" stroke-width="2.5"/><text x="485" y="10" font-weight="bold" fill="#004d40">陈艾琳</text>
     <rect x="588" y="0" width="16" height="11" fill="rgba(117,117,117,0.08)" stroke="#757575" stroke-width="1.5" stroke-dasharray="4 3"/><text x="609" y="10">中西部(未落地)</text>
 
     <rect x="0" y="26" width="16" height="11" fill="url(#hatchOverlap)" stroke="#d32f2f" stroke-width="1.5"/><text x="21" y="36">交叠告警</text>
-    <circle cx="120" cy="31" r="5" fill="#00e676" stroke="#004d40"/><text x="130" y="36">你的出生点</text>
+    <circle cx="120" cy="31" r="5" fill="#00e676" stroke="#004d40"/><text x="130" y="36">陈艾琳出生点</text>
     <circle cx="238" cy="31" r="4" fill="#1976d2"/><text x="248" y="36">地标</text>
     <text x="320" y="36" fill="#555">叶老师：正方形 XXX 坐标未标定，暂无法画入</text>
   </g>

@@ -6,6 +6,7 @@ import gsap from 'gsap'
 import { Bubble } from './Bubble.js'
 import emojiRegex from 'emoji-regex'
 import { InputFlag } from '../InputFlag.js'
+import { I18n } from '../I18n.js'
 
 export class Whispers
 {
@@ -242,14 +243,14 @@ export class Whispers
             // Init and insert
             if(data.type === 'init' || data.type === 'whispersInsert')
             {
-                for(const whisper of data.whispers)
+                for(const whisper of data.whispers || [])
                     this.data.insert(whisper)
             }
 
             // Delete
             else if(data.type === 'whispersDelete')
             {
-                for(const whisper of data.whispers)
+                for(const whisper of data.whispers || [])
                 {
                     this.data.delete(whisper)
                 }
@@ -257,9 +258,10 @@ export class Whispers
         })
 
         // Message already received
+        // 当前多人服务只负责积分同步，未提供 whispers 字段，这里做空值兜底
         if(this.game.server.initData)
         {
-            for(const whisper of this.game.server.initData.whispers)
+            for(const whisper of this.game.server.initData.whispers || [])
                 this.data.insert(whisper)
         }
     }
@@ -340,7 +342,7 @@ export class Whispers
         this.menu.input.addEventListener('input', () =>
         {
             const sanatized = sanatize(this.menu.input.value, false, true, true)
-            this.menu.previewMessageText.textContent = sanatized.length ? sanatized : 'Your message here'
+            this.menu.previewMessageText.textContent = sanatized.length ? sanatized : I18n.t('whispers.preview')
 
             if(this.menu.input.textContent !== sanatized)
                 this.menu.input.value = sanatized
@@ -363,7 +365,7 @@ export class Whispers
         this.menu.previewMessageText.addEventListener('blur', () =>
         {
             const sanatized = sanatize(this.menu.input.value, true, true, true)
-            this.menu.previewMessageText.textContent = sanatized !== '' ? sanatized : 'Your message here'
+            this.menu.previewMessageText.textContent = sanatized !== '' ? sanatized : I18n.t('whispers.preview')
             updateGroup()
         })
 
@@ -382,7 +384,7 @@ export class Whispers
 
         this.menu.instance.events.on('closed', () =>
         {
-            this.menu.previewMessageText.textContent = 'Your message here'
+            this.menu.previewMessageText.textContent = I18n.t('whispers.preview')
             this.menu.input.value = ''
             updateGroup()
             this.menu.inputFlag.close()
