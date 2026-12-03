@@ -70,7 +70,11 @@ export default {
         wasm(),
         topLevelAwait(),
         restart({ restart: [ '../static/**', ] }), // Restart server on static file change
-        nodePolyfills(),
+        // 只补浏览器真正缺的 Node 内置模块；全量补（默认）会把 vm/crypto/http/stream 等整包打进来
+        nodePolyfills({
+            include: [ 'buffer', 'process', 'events', 'util', 'stream' ],
+            globals: { Buffer: true, process: true, global: true }
+        }),
         // basicSsl()
     ]
 }

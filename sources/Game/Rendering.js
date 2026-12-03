@@ -3,7 +3,6 @@ import { pass, mrt, output, emissive, renderOutput, vec4 } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { Game } from './Game.js'
 import { cheapDOF } from './Passes/cheapDOF.js'
-import { Inspector } from 'three/addons/inspector/Inspector.js'
 
 export class Rendering
 {
@@ -62,7 +61,11 @@ export class Rendering
 
         if(location.hash.match(/inspector/i))
         {
-            this.renderer.inspector = new Inspector()
+            // 调试工具只在带 #inspector 时用，按需加载，别塞进首屏包
+            import('three/addons/inspector/Inspector.js').then(({ Inspector }) =>
+            {
+                this.renderer.inspector = new Inspector()
+            })
         }
 
         // Make the renderer control the ticker
