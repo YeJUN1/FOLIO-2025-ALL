@@ -29,14 +29,20 @@ export default {
     {
         outDir: '../dist', // Output in the dist/ folder
         emptyOutDir: true, // Empty the folder first
-        sourcemap: false // Add sourcemap
+        sourcemap: false, // Add sourcemap
+        minify: 'esbuild', // 显式开启压缩（默认值在这套插件组合下可能不生效）
+        cssMinify: true
     },
     plugins:
     [
         wasm(),
         topLevelAwait(),
         restart({ restart: [ '../static/**', ] }), // Restart server on static file change
-        nodePolyfills(),
+        // 只补浏览器真正缺的 Node 内置模块；全量补（默认）会把 vm/crypto/http/stream 等整包打进来
+        nodePolyfills({
+            include: [ 'buffer', 'process', 'events', 'util', 'stream' ],
+            globals: { Buffer: true, process: true, global: true }
+        }),
         // basicSsl()
     ]
 }
