@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --mode development",
     "build": "vite build --mode production",
+    "build:deploy": "vite build --mode production && node scripts/precompress.mjs dist",
     "preview": "vite preview",
     "multiplayer": "node multiplayer/server.js",
     "compress": "node scripts/compress.js static/",

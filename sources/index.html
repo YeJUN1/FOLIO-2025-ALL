@@ -46,14 +46,47 @@
     <link rel="preload" href="/areas/areas-compressed.glb?cb=1" as="fetch" crossorigin>
     <link rel="preload" href="/terrain/terrain.ktx?cb=1" as="fetch" crossorigin>
     
-    <!-- Analytics -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-JMSN30BQ5J"></script>
+    <!-- Analytics：等进入完成（window.__folioEntered）后再加载，避免和场景资源抢连接 -->
     <script>
-        window.dataLayer = window.dataLayer || [];
-        function gtag(){dataLayer.push(arguments);}
-        gtag('js', new Date());
+        (function ()
+        {
+            var injected = false
 
-        gtag('config', '%VITE_ANALYTICS_TAG%');
+            function inject()
+            {
+                if(injected)
+                    return
+
+                injected = true
+
+                var script = document.createElement('script')
+                script.async = true
+                script.src = 'https://www.googletagmanager.com/gtag/js?id=G-JMSN30BQ5J'
+                document.head.appendChild(script)
+
+                window.dataLayer = window.dataLayer || [];
+                function gtag(){dataLayer.push(arguments);}
+                window.gtag = gtag;
+                gtag('js', new Date());
+                gtag('config', '%VITE_ANALYTICS_TAG%');
+            }
+
+            var timer = window.setInterval(function ()
+            {
+                if(window.__folioEntered)
+                {
+                    window.clearInterval(timer)
+                    window.setTimeout(inject, 1500)
+                }
+            }, 500)
+
+            // 兜底：15 秒还没进入就照常上报
+            window.setTimeout(function ()
+            {
+                window.clearInterval(timer)
+                inject()
+            }, 15000)
+        })()
     </script>
 </head>
 <body>

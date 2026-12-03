@@ -20,7 +20,20 @@ export default {
     {
         outDir: '../dist', // Output in the dist/ folder
         emptyOutDir: true, // Empty the folder first
-        sourcemap: false // Add sourcemap
+        sourcemap: false, // Add sourcemap
+        rollupOptions:
+        {
+            output:
+            {
+                // 只把 three 拆成独立文件：首访可以和入口并行下载，回访命中长期缓存。
+                // 其余依赖保持默认拆分，避免把动态 import 的 rapier 合并进静态 chunk
+                manualChunks(id)
+                {
+                    if(id.includes('node_modules/three/'))
+                        return 'three'
+                }
+            }
+        }
     },
     plugins:
     [

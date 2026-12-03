@@ -30,16 +30,38 @@ export class Audio
         this.setPlaylist()
         this.setAmbiants()
         this.setOneOffs()
+    }
 
-        // Play all autoplays that didn't start because not initated
-        this.groups.forEach((group, name) =>
+    /**
+     * 进入完成后才启动循环环境音，避免和进入动画抢带宽
+     */
+    startAutoplays(delay = 600)
+    {
+        window.setTimeout(() =>
         {
-            for(const item of group.items)
+            this.groups.forEach((group, name) =>
             {
-                if(item.autoplay && !item.playing)
-                    item.play()
-            }
-        })
+                for(const item of group.items)
+                {
+                    if(item.autoplay && !item.playing)
+                        item.play()
+                }
+            })
+        }, delay)
+    }
+
+    /**
+     * 音乐单曲约 1.5 MB，进入后再延迟一小段时间加载
+     */
+    startMusic(delay = 1500)
+    {
+        if(!import.meta.env.VITE_MUSIC || !this.playlist)
+            return
+
+        window.setTimeout(() =>
+        {
+            this.playlist.play()
+        }, delay)
     }
 
     register(options = {})
@@ -248,16 +270,6 @@ export class Audio
             }
 
             this.playlist.current.sound.play()
-        }
-
-        if(import.meta.env.VITE_MUSIC)
-        {
-            // 音乐单曲约 1.5 MB：进入瞬间正是模型/材质最忙的时候，推迟 2 秒再拉取，
-            // 把带宽让给进入动画，用户几乎察觉不到
-            gsap.delayedCall(2, () =>
-            {
-                this.playlist.play()
-            })
         }
     }
 

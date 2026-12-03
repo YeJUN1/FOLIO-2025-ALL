@@ -28,7 +28,6 @@ import { Lanterns } from './Lanterns.js'
 import { Fences } from './Fences.js'
 import { Benches } from './Benches.js'
 import { Scenery } from './Scenery.js'
-import { Spiderman } from './Spiderman.js'
 import { PandoraFence } from './PandoraFence.js'
 import { Territory } from './Territory.js'
 import { Agent } from './Agent.js'
@@ -82,7 +81,8 @@ export class World
             this.lanterns = new Lanterns()
             this.scenery = new Scenery()
             this.areas = new Areas()
-            this.spiderman = new Spiderman()
+            // 蜘蛛侠雕像 547 KB，资源在进入动画期间才加载，见 Game.loadSpiderman()
+            this.spiderman = null
             this.pandoraFence = new PandoraFence()
             this.territory = new Territory()
             this.agent = new Agent()

@@ -12,6 +12,7 @@ import { Character } from './Character.js'
 import { View } from './View.js'
 import { Viewport } from './Viewport.js'
 import { World } from './World/World.js'
+import { Spiderman } from './World/Spiderman.js'
 import { Tracks } from './Tracks.js'
 // import { Monitoring } from './Monitoring.js'
 import { Lighting } from './Ligthing.js'
@@ -158,7 +159,6 @@ export class Game
                 [ 'cherryTreesVisualModel',                `cherryTrees/cherryTreesVisual${compressedModelSuffix}.glb${cb}`,                     'gltf' ],
                 [ 'cherryTreesReferencesModel',            `cherryTrees/cherryTreesReferences${compressedModelSuffix}.glb${cb}`,                 'gltf' ],
                 [ 'sceneryModel',                          `scenery/scenery${compressedModelSuffix}.glb${cb}`,                                   'gltf' ],
-                [ 'spidermanModel',                        `spiderman/spiderman-low${compressedModelSuffix}.glb${cb}`,                          'gltf' ],
                 [ 'areasModel',                            `areas/areas${compressedModelSuffix}.glb${cb}`,                                       'gltf' ],
                 [ 'poleLightsModel',                       `poleLights/poleLights${compressedModelSuffix}.glb${cb}`,                             'gltf' ],
                 [ 'whisperFlameTexture',                   `whispers/whisperFlame.${compressedTextureExtension}${cb}`,                           compressedTextureFormat, (resource) => { resource.minFilter = THREE.LinearFilter; resource.magFilter = THREE.LinearFilter; resource.generateMipmaps = false } ],
@@ -292,6 +292,32 @@ export class Game
             lineFront.position.set(0, 0.11, 1.17)
             platform.add(lineFront)
         }
+    }
+
+    /**
+     * 预加载后补：蜘蛛侠雕像体积 547 KB，不参与首屏等待，
+     * 在进入动画播放期间后台加载，加载完成后直接加入场景
+     */
+    loadSpiderman()
+    {
+        if(!this.world || this.world.spiderman || this.spidermanLoading)
+            return
+
+        this.spidermanLoading = true
+
+        const compressed = !!import.meta.env.VITE_COMPRESSED
+        const suffix = compressed ? '-compressed' : ''
+        const cb = '?cb=1'
+
+        this.resourcesLoader.load([
+            [ 'spidermanModel', `spiderman/spiderman-low${suffix}.glb${cb}`, 'gltf' ],
+        ]).then((resources) =>
+        {
+            this.resources = { ...resources, ...this.resources }
+
+            if(!this.world.spiderman)
+                this.world.spiderman = new Spiderman()
+        })
     }
 
     trainBoardToggle()

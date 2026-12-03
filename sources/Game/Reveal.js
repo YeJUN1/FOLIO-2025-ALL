@@ -152,6 +152,9 @@ export class Reveal
             this.game.audio.init()
             this.sound.play()
 
+            // 雕像不参与首屏加载，借进入动画这几秒在后台补齐
+            this.game.loadSpiderman()
+
             // Reveal
             gsap.to(
                 this.distance,
@@ -210,6 +213,9 @@ export class Reveal
         }
         else if(step === 2)
         {
+            // 供 index.html 延迟加载统计脚本使用
+            window.__folioEntered = true
+
             this.game.interactivePoints.recover()
             
             this.game.world.step(2)
@@ -222,6 +228,10 @@ export class Reveal
             this.game.server.start()
 
             this.game.menu.preopen()
+
+            // 进入完成后再启动环境音与音乐，避免和进入动画抢带宽
+            this.game.audio.startAutoplays(600)
+            this.game.audio.startMusic(1500)
 
             // 进入完成后再空闲预热剩余材质管线，避免探索过程中首次出现某种材质时卡顿。
             // 放在这里而不是加载阶段，是因为它会占用主线程，不能计入进入时间

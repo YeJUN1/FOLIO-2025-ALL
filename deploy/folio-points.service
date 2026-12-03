@@ -1,0 +1,16 @@
+[Unit]
+Description=FOLIO multiplayer points server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/var/www/folio
+ExecStart=/usr/bin/node multiplayer/server.js
+Environment=NODE_ENV=production
+Restart=always
+RestartSec=3
+User=www-data
+Group=www-data
+
+[Install]
+WantedBy=multi-user.target

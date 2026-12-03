@@ -52,7 +52,10 @@ export class Server
         if(this.socket && (this.socket.readyState === WebSocket.CONNECTING || this.socket.readyState === WebSocket.OPEN))
             return
 
-        const socket = new WebSocket(import.meta.env.VITE_SERVER_URL)
+        // 部署时优先用 VITE_SERVER_URL；未配置则走同源 /ws（由 nginx 反代到 3200），
+        // 这样 HTTPS 页面可以直接得到 wss://domain/ws
+        const defaultUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
+        const socket = new WebSocket(import.meta.env.VITE_SERVER_URL || defaultUrl)
         this.socket = socket
         socket.binaryType = 'arraybuffer'
 

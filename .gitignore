@@ -4,6 +4,7 @@ dist
 .vercel
 .VSCodeCounter
 .env*
+!.env.production
 .autosave
 .wav
 !static/sounds/music/*.wav
