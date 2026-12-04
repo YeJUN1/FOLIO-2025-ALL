@@ -1,6 +1,5 @@
 import * as THREE from 'three/webgpu'
 
-import { Debug } from './Debug.js'
 import { Inputs } from './Inputs/Inputs.js'
 import { Physics } from './Physics/Physics.js'
 import { Rendering } from './Rendering.js'
@@ -56,6 +55,15 @@ import { Train } from './World/Train.js'
 import { Points } from './Points.js'
 import { Auth } from './Auth.js'
 
+// 未开启 #debug 时的空实现：调用方可以照常调用这些方法，不会产生面板
+const createInactiveDebug = () => ({
+    active: false,
+    panel: null,
+    addManualBinding: () => ({ manual: false, manualValue: 0, update() {} }),
+    addThreeColorBinding: () => {},
+    addButtons: () => {},
+})
+
 export class Game
 {
     static getInstance()
@@ -83,7 +91,15 @@ export class Game
 
         // First batch for intro
         this.scene = new THREE.Scene()
-        this.debug = new Debug()
+        this.debug = createInactiveDebug()
+
+        if(location.hash.match(/debug/i))
+        {
+            // tweakpane 与两个插件约 780 KB 源码，只在 #debug 下动态加载，
+            // 避免进入首屏 chunk（gzip 约节省 110 KB）
+            const { Debug } = await import('./Debug.js')
+            this.debug = new Debug()
+        }
         this.resourcesLoader = new ResourcesLoader()
         this.quality = new Quality()
         this.server = new Server()

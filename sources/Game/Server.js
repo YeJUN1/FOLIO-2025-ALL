@@ -1,8 +1,22 @@
 import msgpack from 'msgpack-lite'
-import { v4 as uuidv4 } from 'uuid'
 import { Events } from './Events.js'
 import { Game } from './Game.js'
 import { I18n } from './I18n.js'
+
+// 浏览器原生 UUID：避免把 uuid 包和它的 crypto 兼容层打进首屏
+const createUuid = () =>
+{
+    if(crypto.randomUUID)
+        return crypto.randomUUID()
+
+    // 非 HTTPS 环境下 randomUUID 不可用，用 getRandomValues 兜底
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    bytes[6] = (bytes[6] & 0x0f) | 0x40
+    bytes[8] = (bytes[8] & 0x3f) | 0x80
+    const hex = [ ...bytes ].map((value) => value.toString(16).padStart(2, '0')).join('')
+
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
 
 export class Server
 {
@@ -14,7 +28,7 @@ export class Server
         this.uuid = localStorage.getItem('uuid')
         if(!this.uuid)
         {
-            this.uuid = uuidv4()
+            this.uuid = createUuid()
             localStorage.setItem('uuid', this.uuid)
         }
 
@@ -32,16 +46,13 @@ export class Server
 
         this.started = true
 
-        if(import.meta.env.VITE_SERVER_URL)
-        {
-            // 重连采用指数退避：断线后 2s 起，逐次翻倍到 30s 上限；
-            // 连接成功后重置。避免服务器长时间不可用时每 2 秒无限重试。
-            this.retryDelay = 2000
-            this.retryDelayMax = 30000
-            this.reconnectTimer = null
+        // 连接地址在 connect() 里决定：VITE_SERVER_URL 优先，否则走同源 /ws。
+        // 这里不再用环境变量决定是否启动，否则生产环境留空时会直接不连服务器
+        this.retryDelay = 2000
+        this.retryDelayMax = 30000
+        this.reconnectTimer = null
 
-            this.connect()
-        }
+        this.connect()
     }
 
     connect()
