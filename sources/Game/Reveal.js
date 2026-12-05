@@ -86,7 +86,7 @@ export class Reveal
 
     updateStep(step)
     {
-        const speedMultiplier = location.hash.match(/skip/i) ? 4 : 1
+        const speedMultiplier = location.hash.match(/slow/i) ? 1 : 10
 
         // Step 0
         if(step === 0)
