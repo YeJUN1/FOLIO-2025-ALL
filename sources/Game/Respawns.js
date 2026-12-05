@@ -59,6 +59,38 @@ export class Respawns
             position: new THREE.Vector3(-9, 4, 8),
             rotation: 0,
         })
+
+        // 「划地盘」各领地中心出生点，坐标取 sources/Game/Map.js 里领地矩形的中心
+        // 登录界面的「出生地盘」下拉选谁，就把车传送到谁的地盘中心
+        const territorySpawns = [
+            [ 'territoryDingHaochen',  20,    -56.8 ], // 丁浩宸（x -6.5~46.5, z -73.3~-40.3）
+            [ 'territoryTangYilin',    51,    -4.8  ], // 唐一琳（x 16~86,    z -37~27.4）
+            [ 'territoryXuYiheng',     40.8,  61.6  ], // 须翊恒（x -13.5~95.1, z 28.7~94.4）
+            [ 'territoryGongHaoxiang', -54.8, 51.5  ], // 龚浩翔（x -96~-13.5, z 23~80）
+            [ 'territoryShuWen',       -66.6, -56.1 ], // 舒雯（x -96~-37.2, z -96~-16.2）
+            [ 'territoryHuangXiao',    -84,   88    ], // 黄骁（x -94~-74,   z 81~95）
+        ]
+
+        for(const [ name, x, z ] of territorySpawns)
+        {
+            this.items.set(name, {
+                name,
+                position: new THREE.Vector3(x, 4, z),
+                rotation: 0,
+            })
+        }
+
+        // 上次在登录界面选过的地盘：初始位置（开场环、相机、玩家的车）直接落在那边，
+        // 不必等登录后再传送一次
+        try
+        {
+            const saved = window.localStorage.getItem('spawnTerritory')
+
+            if(saved && this.items.has(saved))
+                this.defaultName = saved
+        }
+        catch(error)
+        {}
     }
 
     getByName(name)

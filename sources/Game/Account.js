@@ -137,6 +137,7 @@ export class Account
             reveal: element.querySelector('.js-account-reveal'),
             confirmField: element.querySelector('.js-account-confirm-field'),
             confirm: element.querySelector('.js-account-confirm'),
+            territory: element.querySelector('.js-account-territory'),
             error: element.querySelector('.js-account-error'),
             errorText: element.querySelector('.js-account-error-text'),
             submit: element.querySelector('.js-account-submit'),
@@ -146,6 +147,20 @@ export class Account
             logout: document.querySelector('.js-account-logout'),
             name: document.querySelector('.js-account-name'),
             nametags: document.querySelector('.js-nametags')
+        }
+
+        // 记住上次选的出生地盘
+        if(this.ui.territory)
+        {
+            try
+            {
+                const saved = window.localStorage.getItem('spawnTerritory')
+
+                if(saved && [ ...this.ui.territory.options ].some((option) => option.value === saved))
+                    this.ui.territory.value = saved
+            }
+            catch(error)
+            {}
         }
 
         if(!this.ui.form)
@@ -569,6 +584,9 @@ export class Account
         if(intro && this.introWasVisible.label)
             intro.label.visible = true
 
+        // 登录界面选的出生地盘：直接把车送过去，并把默认复活点改成那边
+        this.applySpawnTerritory()
+
         // 登录完成就直接跳过"按任意键开始"的揭示停顿，否则会停在黑幕前
         if(this.game?.reveal)
             this.game.reveal.startFromAccount()
@@ -592,6 +610,55 @@ export class Account
 
         if(resolve)
             resolve()
+    }
+
+    /**
+     * 登录界面「出生地盘」下拉：选谁就把车放到谁的地盘中心，
+     * 并把默认复活点也换成那边（以后死了、按 R、重进游戏都回自己地盘）。
+     */
+    applySpawnTerritory()
+    {
+        const name = this.ui?.territory?.value
+
+        if(!name)
+            return
+
+        try
+        {
+            window.localStorage.setItem('spawnTerritory', name)
+        }
+        catch(error)
+        {}
+
+        // 默认复活点立刻改掉（死后/按 R 都回自己地盘）
+        if(this.game?.respawns)
+            this.game.respawns.defaultName = name
+
+        // 登录可能早于世界初始化完成（物理车还没建），这里轮询等它就位再传送
+        let tries = 0
+
+        const apply = () =>
+        {
+            const spawn = this.game?.respawns?.getByName(name)
+
+            if(!spawn)
+                return
+
+            if(this.game.physicalVehicle)
+            {
+                this.game.physicalVehicle.moveTo(spawn.position, spawn.rotation)
+
+                if(this.game.player?.position)
+                    this.game.player.position.copy(spawn.position)
+
+                return
+            }
+
+            if(tries++ < 240)
+                setTimeout(apply, 250)
+        }
+
+        apply()
     }
 
     logout()

@@ -223,7 +223,8 @@ $field-height = 46px
     .account-input-wrap
         position relative
 
-    input
+    input,
+    select
         display block
         width 100%
         height $field-height
@@ -253,6 +254,19 @@ $field-height = 46px
 
         &[aria-invalid="true"]
             border-color alpha($account-danger, 0.75)
+
+    select
+        appearance none
+        cursor pointer
+        padding-right 34px
+        background-image url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23ffffff' stroke-opacity='.55' stroke-width='1.6'/%3E%3C/svg%3E")
+        background-repeat no-repeat
+        background-position right 13px center
+        background-size 11px
+
+        option
+            background #1d1030
+            color #ffffff
 
     .account-input-wrap input
         padding-right 44px
