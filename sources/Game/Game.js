@@ -272,8 +272,18 @@ export class Game
         setTimeout(() => loadLateAfterConnected(Date.now() + 15000), 500)
 
         // Pre-render if quality high
-        if(this.quality.level === 0 && this.rendering.renderer.backend.isWebGPUBackend)
-            PreRenderer.render()
+        // 这一步会把所有 shader 预编译一遍（CPU 主线程），实测能占住主线程 1~2 秒，
+        // 把已经在排队的 WS open 回调压到后面。挪到连上之后再跑，首帧靠正常渲染兜底。
+        const preRenderWhenIdle = () =>
+        {
+            if(!(this.quality.level === 0 && this.rendering.renderer.backend.isWebGPUBackend))
+                return
+            if(this.server?.connected)
+                setTimeout(() => PreRenderer.render(), 800)
+            else
+                setTimeout(preRenderWhenIdle, 300)
+        }
+        setTimeout(preRenderWhenIdle, 1200)
 
         this.ticker.wait(3, () =>
         {
