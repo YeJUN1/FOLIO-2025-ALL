@@ -258,9 +258,18 @@ export class Game
         this.territoryDefense = new TerritoryDefense()
         this.overlay = new Overlay()
 
-        // 彩蛋 / 装饰类资源（蜘蛛侠、柯基、指挥基地）体积大但不挡进入游戏，
-        // 首屏之后再补，避免在低带宽服务器上多等好几秒
-        this.loadLateResources()
+        // 彩蛋 / 装饰类资源（蜘蛛侠、柯基、指挥基地）体积大但不挡进入游戏。
+        // 它们共 3.1MB，GLB 解析在主线程上要占 2~3 秒，会把已经在排队的 WS open 回调压住，
+        // 表现为「登录后要等 5~6 秒才提示服务器已连接」。所以等连接真正成功后再加载。
+        const loadLateAfterConnected = (deadline) =>
+        {
+            // 连上了立刻加载；连不上（离线/服务器挂了）最多等 15 秒也要加载，避免装饰永久缺失
+            if(this.server?.connected || Date.now() > deadline)
+                this.loadLateResources()
+            else
+                setTimeout(() => loadLateAfterConnected(deadline), 300)
+        }
+        setTimeout(() => loadLateAfterConnected(Date.now() + 15000), 500)
 
         // Pre-render if quality high
         if(this.quality.level === 0 && this.rendering.renderer.backend.isWebGPUBackend)
