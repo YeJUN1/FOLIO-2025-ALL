@@ -34,8 +34,6 @@ import { Territory } from './Territory.js'
 import { TerritoryFence } from './World/TerritoryFence.js'
 import { TerritoryDefense } from './World/TerritoryDefense.js'
 import { CommandBase } from './World/CommandBase.js'
-import { Spiderman } from './World/Spiderman.js'
-import { Dog } from './World/Dog.js'
 import { Overlay } from './Overlay.js'
 import { Tornado } from './Tornado.js'
 import { InteractivePoints } from './InteractivePoints.js'
@@ -274,9 +272,18 @@ export class Game
         this.territoryDefense = new TerritoryDefense()
         this.overlay = new Overlay()
 
-        // 彩蛋 / 装饰类资源（蜘蛛侠、柯基、指挥基地）体积大但不挡进入游戏，
-        // 首屏之后再补，避免在低带宽服务器上多等好几秒
-        this.loadLateResources()
+        // 指挥基地（AI 对话终端）体积大但不挡进入游戏。
+        // GLB 解析在主线程上要占几百毫秒到 1 秒，会把已经在排队的 WS open 回调压住，
+        // 表现为「登录后要等好几秒才提示服务器已连接」。所以等连接真正成功后再加载。
+        const loadLateAfterConnected = (deadline) =>
+        {
+            // 连上了立刻加载；连不上（离线/服务器挂了）最多等 15 秒也要加载，避免装饰永久缺失
+            if(this.server?.connected || Date.now() > deadline)
+                this.loadLateResources()
+            else
+                setTimeout(() => loadLateAfterConnected(deadline), 300)
+        }
+        setTimeout(() => loadLateAfterConnected(Date.now() + 15000), 500)
 
         // Pre-render if quality high
         if(this.quality.level === 0 && this.rendering.renderer.backend.isWebGPUBackend)
@@ -342,6 +349,9 @@ export class Game
         }
     }
 
+    // 指挥基地（AI 对话终端，约 1.4MB）：体积大但不挡进入游戏，
+    // 等联机连上后再加载并实例化，避免 GLB 解析压住 WS open 回调。
+    // 蜘蛛侠 / 柯基 / 角色 / 车辆已由 world.loadDeferredResources() 渐进加载，这里不再重复处理。
     async loadLateResources()
     {
         const compressed = !!import.meta.env.VITE_COMPRESSED
@@ -351,15 +361,10 @@ export class Game
         try
         {
             const late = await this.resourcesLoader.load([
-                [ 'spidermanModel',   `spiderman/spiderman${suffix}.glb${cb}`,     'gltf' ],
-                [ 'dogModel',         `dog/dog${suffix}.glb${cb}`,                 'gltf' ],
-                [ 'commandBaseModel', `base/commandbase${suffix}.glb${cb}`,        'gltf' ],
+                [ 'commandBaseModel', `base/commandbase${suffix}.glb${cb}`, 'gltf' ],
             ])
 
             Object.assign(this.resources, late)
-
-            this.world.spiderman = new Spiderman()
-            this.world.dog = new Dog()
             this.commandBase = new CommandBase()
         }
         catch(error)
