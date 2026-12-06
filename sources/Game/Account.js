@@ -584,6 +584,10 @@ export class Account
         this.startAutoSync()
         this.mountNametag()
 
+        // 登录即触发联机：Server.connect() 没 token 会直接 return，只靠 2 秒一次的轮询重试，
+        // 命不好的话要白等将近 2 秒才提示「服务器已连接」。这里拿到 token 了就直接连。
+        this.game?.server?.connect()
+
         if(this.ui?.name)
             this.ui.name.textContent = this.getNickname() || 'Sign out'
 
