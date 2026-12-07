@@ -24,7 +24,7 @@ export class Viewport
         this.ratio = this.width / this.height
 
         this.pixelRatioPure = window.devicePixelRatio
-        this.pixelRatioMax = 1.5
+        this.pixelRatioMax = 1.0
         this.applyPixelRatio()
     }
 

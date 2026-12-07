@@ -34,6 +34,8 @@ import { Territory } from './Territory.js'
 import { TerritoryFence } from './World/TerritoryFence.js'
 import { TerritoryDefense } from './World/TerritoryDefense.js'
 import { CommandBase } from './World/CommandBase.js'
+import { Spiderman } from './World/Spiderman.js'
+import { Dog } from './World/Dog.js'
 import { Overlay } from './Overlay.js'
 import { Tornado } from './Tornado.js'
 import { InteractivePoints } from './InteractivePoints.js'
@@ -53,7 +55,6 @@ import { PreRenderer } from './PreRenderer.js'
 import { Options } from './Options.js'
 import gsap from 'gsap'
 import { Map } from './Map.js'
-import { Train } from './World/Train.js'
 import { Points } from './Points.js'
 
 export class Game
@@ -200,8 +201,6 @@ export class Game
                 [ 'cherryTreesVisualModel',                `cherryTrees/cherryTreesVisual${compressedModelSuffix}.glb${cb}`,                     'gltf' ],
                 [ 'cherryTreesReferencesModel',            `cherryTrees/cherryTreesReferences${compressedModelSuffix}.glb${cb}`,                 'gltf' ],
                 [ 'sceneryModel',                          `scenery/scenery${compressedModelSuffix}.glb${cb}`,                                   'gltf' ],
-                [ 'spidermanModel',                        `spiderman/spiderman${compressedModelSuffix}.glb${cb}`,                              'gltf' ],
-                [ 'dogModel',                              `dog/dog${compressedModelSuffix}.glb${cb}`,                                          'gltf' ],
                 [ 'areasModel',                            `areas/areas${compressedModelSuffix}.glb${cb}`,                                       'gltf' ],
                 [ 'poleLightsModel',                       `poleLights/poleLights${compressedModelSuffix}.glb${cb}`,                             'gltf' ],
                 [ 'whisperFlameTexture',                   `whispers/whisperFlame.${compressedTextureExtension}${cb}`,                           compressedTextureFormat, (resource) => { resource.minFilter = THREE.LinearFilter; resource.magFilter = THREE.LinearFilter; resource.generateMipmaps = false } ],
@@ -222,10 +221,8 @@ export class Game
                 [ 'timeMachineScreenMGSTexture',           `timeMachine/timeMachineScreenMGS.${compressedTextureExtension}${cb}`,                compressedTextureFormat, (resource) => { resource.minFilter = THREE.NearestFilter; resource.magFilter = THREE.NearestFilter; resource.generateMipmaps = false; resource.wrapS = THREE.ClampToEdgeWrapping; resource.wrapT = THREE.ClampToEdgeWrapping; resource.colorSpace = THREE.SRGBColorSpace; } ],
                 [ 'timeMachineScreenFolioTexture',         `timeMachine/timeMachineScreenFolio.${compressedTextureExtension}${cb}`,              compressedTextureFormat, (resource) => { resource.minFilter = THREE.NearestFilter; resource.magFilter = THREE.NearestFilter; resource.generateMipmaps = false; resource.wrapS = THREE.ClampToEdgeWrapping; resource.wrapT = THREE.ClampToEdgeWrapping; resource.colorSpace = THREE.SRGBColorSpace; } ],
                 [ 'characterModel',                        `character/character${compressedModelSuffix}.glb${cb}`,                               'gltf' ],
-                [ 'pandoraFenceModel', `fences/bambooFence.glb${cb}`, 'gltf' ],
-                // 指挥基地：AI 对话终端（已用 simplify-model.js 减面压贴图，不走 -compressed 后缀）
-                [ 'commandBaseModel', `base/commandbase.glb${cb}`, 'gltf' ],
-               
+                [ 'pandoraFenceModel', `fences/bambooFence${compressedModelSuffix}.glb${cb}`, 'gltf' ],
+                
             ],
             (toLoad, total) =>
             {
@@ -250,7 +247,6 @@ export class Game
         this.interactivePoints = new InteractivePoints()
         this.konamiCode = new KonamiCode()
         this.achievements = new Achievements()
-        this.train = new Train()
         this.tornado = new Tornado()
         this.map = new Map()
         this.title = new Title()
@@ -258,14 +254,36 @@ export class Game
         this.world.step(1)
         this.points = new Points()
 
-        // 指挥基地（AI 对话终端）：必须在 world.step(1) 之后——那时 floor / interactivePoints / materials 才都就绪
-        this.commandBase = new CommandBase()
+        this.commandBase = null
         this.territoryDefense = new TerritoryDefense()
         this.overlay = new Overlay()
 
+        // 彩蛋 / 装饰类资源（蜘蛛侠、柯基、指挥基地）体积大但不挡进入游戏。
+        // 它们共 3.1MB，GLB 解析在主线程上要占 2~3 秒，会把已经在排队的 WS open 回调压住，
+        // 表现为「登录后要等 5~6 秒才提示服务器已连接」。所以等连接真正成功后再加载。
+        const loadLateAfterConnected = (deadline) =>
+        {
+            // 连上了立刻加载；连不上（离线/服务器挂了）最多等 15 秒也要加载，避免装饰永久缺失
+            if(this.server?.connected || Date.now() > deadline)
+                this.loadLateResources()
+            else
+                setTimeout(() => loadLateAfterConnected(deadline), 300)
+        }
+        setTimeout(() => loadLateAfterConnected(Date.now() + 15000), 500)
+
         // Pre-render if quality high
-        if(this.quality.level === 0 && this.rendering.renderer.backend.isWebGPUBackend)
-            PreRenderer.render()
+        // 这一步会把所有 shader 预编译一遍（CPU 主线程），实测能占住主线程 1~2 秒，
+        // 把已经在排队的 WS open 回调压到后面。挪到连上之后再跑，首帧靠正常渲染兜底。
+        const preRenderWhenIdle = () =>
+        {
+            if(!(this.quality.level === 0 && this.rendering.renderer.backend.isWebGPUBackend))
+                return
+            if(this.server?.connected)
+                setTimeout(() => PreRenderer.render(), 800)
+            else
+                setTimeout(preRenderWhenIdle, 300)
+        }
+        setTimeout(preRenderWhenIdle, 1200)
 
         this.ticker.wait(3, () =>
         {
@@ -278,203 +296,31 @@ export class Game
             this.achievements.setProgress('debug', 1)
         }
 
-        // === 火车站台 InteractivePoint ===
-        const stationPose = this.train.trackPath.getPoseAt(0)
-        // 站台放在铁轨外侧（tangent 的 side 方向），离铁轨 2m
-        const stationPosition = stationPose.position.clone()
-        stationPosition.y += 0.5
-        {
-            const up = new THREE.Vector3(0, 1, 0)
-            const side = new THREE.Vector3().crossVectors(stationPose.tangent, up).normalize()
-            stationPosition.add(side.multiplyScalar(2))
-        }
-
-        this.trainBoarded = false
-        this.trainBoardedInteractHandler = null
-        this.trainStationPoint = this.interactivePoints.create(
-            stationPosition,
-            'Train Station — 按 E 上车',
-            InteractivePoints.ALIGN_LEFT,
-            InteractivePoints.STATE_CONCEALED,
-            () =>
-            {
-                this.trainBoardToggle()
-            }
-        )
-
-        // === 站台木平台（沿轨道方向 6m × 宽 2.5m × 高 0.2m）===
-        {
-            const platMat = new THREE.MeshStandardMaterial({
-                color: 0x8b5a2b, metalness: 0.15, roughness: 0.85
-            })
-            const platGeo = new THREE.BoxGeometry(6, 0.2, 2.5)
-            const platform = new THREE.Mesh(platGeo, platMat)
-            // y 放到地面以上 0.1m
-            platform.position.copy(stationPosition)
-            platform.y = stationPose.position.y + 0.1
-            // 朝向轨道（tangent 方向）
-            const t = stationPose.tangent.clone(); t.y = 0; t.normalize()
-            platform.rotation.y = Math.atan2(t.x, t.z)
-            platform.castShadow = false; platform.receiveShadow = true
-            this.scene.add(platform)
-
-            // 平台边缘的白色安全线
-            const lineMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, emissive: 0x444444, emissiveIntensity: 0.3 })
-            const lineGeo = new THREE.BoxGeometry(6, 0.02, 0.08)
-            const lineFront = new THREE.Mesh(lineGeo, lineMat)
-            lineFront.position.set(0, 0.11, 1.17)
-            platform.add(lineFront)
-        }
     }
 
-    trainBoardToggle()
+    async loadLateResources()
     {
-        if(!this.trainBoarded)
+        const compressed = !!import.meta.env.VITE_COMPRESSED
+        const suffix = compressed ? '-compressed' : ''
+        const cb = '?cb=1'
+
+        try
         {
-            // === 上车 ===
-            this.trainBoarded = true
+            const late = await this.resourcesLoader.load([
+                [ 'spidermanModel',   `spiderman/spiderman${suffix}.glb${cb}`,     'gltf' ],
+                [ 'dogModel',         `dog/dog${suffix}.glb${cb}`,                 'gltf' ],
+                [ 'commandBaseModel', `base/commandbase${suffix}.glb${cb}`,        'gltf' ],
+            ])
 
-            // 停掉物理车辆控制
-            this.physicalVehicle.deactivate()
-            this.player.state = Player.STATE_LOCKED
-            this.character.active = false
-            this.character.object3D.visible = false
+            Object.assign(this.resources, late)
 
-            // Camera 挂到火车第一节车厢（乘客视角）
-            this.train.attachCamera(this.view.camera, 'passenger')
-
-            // 火车开始绕岛
-            this.train.setRunning(true)
-
-            // 隐藏站台 InteractivePoint
-            this.trainStationPoint.hide()
-
-            // === 注册下车监听（三重保险）===
-            // 1) 游戏 Inputs 的 interact 事件（pointerLock 开启时生效）
-            this.trainBoardedInteractHandler = () =>
-            {
-                if(this.trainBoarded)
-                    this.trainBoardToggle()
-            }
-            this.inputs.events.on('interact', this.trainBoardedInteractHandler)
-            this.inputs.interactiveButtons.events.on('interact', this.trainBoardedInteractHandler)
-
-            // 2) 原生 keydown（不依赖 pointerLock，任何状态下按 E 或 Escape 都能下）
-            this.trainBoardedKeydownHandler = (e) =>
-            {
-                if(!this.trainBoarded) return
-                if(e.code === 'KeyE' || e.code === 'Escape' || e.code === 'Enter')
-                {
-                    e.preventDefault()
-                    this.trainBoardToggle()
-                }
-            }
-            document.addEventListener('keydown', this.trainBoardedKeydownHandler)
-
-            // 3) 屏幕上的 HTML 下车按钮（点一下就下）
-            this.trainBoardedButton = document.createElement('button')
-            this.trainBoardedButton.textContent = '🚆 下车 (E)'
-            this.trainBoardedButton.style.cssText = [
-                'position: fixed',
-                'top: 50%',
-                'right: 30px',
-                'transform: translateY(-50%)',
-                'z-index: 99999',
-                'padding: 14px 22px',
-                'background: rgba(200, 16, 46, 0.9)',
-                'color: #fff',
-                'border: 2px solid rgba(255, 255, 255, 0.4)',
-                'border-radius: 10px',
-                'font-family: inherit',
-                'font-size: 16px',
-                'font-weight: 600',
-                'cursor: pointer',
-                'box-shadow: 0 4px 20px rgba(0,0,0,0.4)',
-                'backdrop-filter: blur(4px)',
-                'user-select: none',
-                'transition: transform 0.12s, background 0.12s',
-            ].join('; ')
-            this.trainBoardedButton.addEventListener('mouseenter', () =>
-            {
-                this.trainBoardedButton.style.background = 'rgba(230, 30, 60, 1)'
-                this.trainBoardedButton.style.transform = 'translateY(-50%) scale(1.05)'
-            })
-            this.trainBoardedButton.addEventListener('mouseleave', () =>
-            {
-                this.trainBoardedButton.style.background = 'rgba(200, 16, 46, 0.9)'
-                this.trainBoardedButton.style.transform = 'translateY(-50%) scale(1)'
-            })
-            this.trainBoardedButton.addEventListener('click', () =>
-            {
-                if(this.trainBoarded) this.trainBoardToggle()
-            })
-            document.body.appendChild(this.trainBoardedButton)
-
-            this.notifications.show(/* html */`
-                <div class="top"><div class="title">🚆 上车！</div></div>
-                <div class="bottom"><div class="description">火车绕岛一圈 · 鼠标拖看风景 · 按 E 或右侧按钮下车</div></div>
-            `, '', 3)
+            this.world.spiderman = new Spiderman()
+            this.world.dog = new Dog()
+            this.commandBase = new CommandBase()
         }
-        else
+        catch(error)
         {
-            // === 下车 ===
-            this.trainBoarded = false
-
-            // 解绑下车监听
-            if(this.trainBoardedInteractHandler)
-            {
-                this.inputs.events.off('interact', this.trainBoardedInteractHandler)
-                this.inputs.interactiveButtons.events.off('interact', this.trainBoardedInteractHandler)
-                this.trainBoardedInteractHandler = null
-            }
-            if(this.trainBoardedKeydownHandler)
-            {
-                document.removeEventListener('keydown', this.trainBoardedKeydownHandler)
-                this.trainBoardedKeydownHandler = null
-            }
-            if(this.trainBoardedButton && this.trainBoardedButton.parentNode)
-            {
-                this.trainBoardedButton.parentNode.removeChild(this.trainBoardedButton)
-                this.trainBoardedButton = null
-            }
-
-            // 先算好下车点（火车当前位置轨道旁）
-            const exitPose = this.train.trackPath.getPoseAt(this.train.t)
-            const exitPos = exitPose.position.clone()
-            exitPos.y += 0.5
-            {
-                const up = new THREE.Vector3(0, 1, 0)
-                const side = new THREE.Vector3().crossVectors(exitPose.tangent, up).normalize()
-                exitPos.add(side.multiplyScalar(3))
-            }
-            const exitYaw = Math.atan2(exitPose.tangent.x, exitPose.tangent.z)
-
-            // Camera 恢复
-            this.train.detachCamera(this.view.camera)
-
-            // 同步 focusPoint 到下车位置，避免跳跃
-            this.view.focusPoint.isTracking = false
-            this.view.focusPoint.position.copy(exitPos)
-            this.view.focusPoint.smoothedPosition.copy(exitPos)
-            this.view.defaultCamera.position.copy(exitPos).add(new THREE.Vector3(0, 3, -5))
-            this.view.defaultCamera.lookAt(exitPos)
-
-            // 恢复物理车辆控制，把车挪到下车点
-            this.physicalVehicle.activate()
-            this.player.state = Player.STATE_DEFAULT
-            this.physicalVehicle.moveTo(exitPos, exitYaw)
-
-            // 火车暂停（下一个玩家上车直接从当前位置继续）
-            this.train.setRunning(false)
-
-            // 恢复站台交互（必须调 show() —— hide() 把 diamond/label.visible 设为 false 并 gsap 隐藏动画，
-            // 手动改 state 不会触发 show 动画，站台图标会永远消失）
-            this.trainStationPoint.show()
-
-            this.notifications.show(/* html */`
-                <div class="top"><div class="title">🚆 下车</div></div>
-                <div class="bottom"><div class="description">已回到你的车</div></div>
-            `, '', 2)
+            console.warn('Game > Late resources failed', error)
         }
     }
 

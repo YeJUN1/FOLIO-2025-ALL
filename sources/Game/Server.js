@@ -25,6 +25,11 @@ export class Server
         this.initData = null
         this.events = new Events()
         document.documentElement.classList.add('is-server-offline')
+
+        // 右下角联机状态徽章
+        this.badge = document.querySelector('.js-online-badge')
+        this.badgeText = document.querySelector('.js-online-badge-text')
+        this.setOnlineBadge()
     }
 
     get url()
@@ -46,11 +51,13 @@ export class Server
             this.connect()
             
             // Try connect
+            // 未登录时 connect() 会直接返回，登录后要靠这个轮询补连。
+            // 原来是 2000ms，运气差要白等近 2 秒才提示「服务器已连接」，压到 500ms。
             setInterval(() =>
             {
                 if(!this.connected)
                     this.connect()
-            }, 2000)
+            }, 500)
         }
     }
 
@@ -89,6 +96,7 @@ export class Server
             document.documentElement.classList.remove('is-server-offline')
             document.documentElement.classList.add('is-server-online')
             this.events.trigger('connected')
+            this.setOnlineBadge(0)
 
             // 握手：把 token 交给多人服务，由它去账号服务换 username
             socket.send(this.encode({ type: 'hello', token: account.getToken() }))
@@ -127,6 +135,7 @@ export class Server
             document.documentElement.classList.remove('is-server-online')
 
             this.events.trigger('disconnected')
+            this.setOnlineBadge()
 
             // 4001：多人服务明确说不认这个 token。交给 Account 跟 HTTP 再核对一次，
             // 只有 HTTP 也 401 才会真的把人踢下线（避免服务抽风时误杀登录态）
@@ -158,6 +167,25 @@ export class Server
         })
     }
 
+    setOnlineBadge(count = null)
+    {
+        if(!this.badge || !this.badgeText)
+            return
+
+        if(this.connected)
+        {
+            this.badge.classList.remove('is-offline')
+            this.badgeText.textContent = typeof count === 'number'
+                ? `联机中 · ${count} 人在线`
+                : '联机中'
+        }
+        else
+        {
+            this.badge.classList.add('is-offline')
+            this.badgeText.textContent = '未连接'
+        }
+    }
+
     onReceive(message)
     {
         const data = this.decode(message.data)
@@ -165,6 +193,10 @@ export class Server
     
         if(this.initData === null)
             this.initData = data
+
+        // welcome / presence 都带在线人数
+        if(typeof data.count === 'number')
+            this.setOnlineBadge(data.count)
 
         this.events.trigger('message', [ data ])
     }

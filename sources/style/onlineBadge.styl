@@ -1,0 +1,35 @@
+// 右下角联机状态徽章：绿点 + 「联机中 · N 人在线」，断线变红
+.online-badge
+    position fixed
+    right 18px
+    bottom 18px
+    z-index 250
+    display flex
+    align-items center
+    gap 7px
+    padding 7px 13px
+    border-radius 999px
+    background alpha(#0b0a12, 0.72)
+    backdrop-filter blur(8px)
+    border 1px solid alpha(#ffffff, 0.1)
+    font-size 0.7rem
+    letter-spacing 0.04em
+    color alpha(#ffffff, 0.88)
+    pointer-events none
+    user-select none
+    transition opacity 0.3s, border-color 0.3s
+
+    .online-badge-dot
+        width 7px
+        height 7px
+        border-radius 50%
+        background #39d353
+        box-shadow 0 0 8px alpha(#39d353, 0.85)
+        transition background 0.3s, box-shadow 0.3s
+
+    &.is-offline
+        border-color alpha(#ff5252, 0.35)
+
+        .online-badge-dot
+            background #ff5252
+            box-shadow 0 0 8px alpha(#ff5252, 0.7)

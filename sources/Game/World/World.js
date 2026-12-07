@@ -28,13 +28,12 @@ import { Lanterns } from './Lanterns.js'
 import { Fences } from './Fences.js'
 import { Benches } from './Benches.js'
 import { Scenery } from './Scenery.js'
-import { Spiderman } from './Spiderman.js'
-import { Dog } from './Dog.js'
 import { PandoraFence } from './PandoraFence.js'
 import { Territory } from './Territory.js'
 import { Boats } from './Boats.js'
 import { COMMAND_BASE_CONFIG } from './commandBaseConfig.js'
 import { Agent } from './Agent.js'
+import { staticBatch } from './StaticBatch.js'
 
 export class World
 {
@@ -85,14 +84,16 @@ export class World
             this.lanterns = new Lanterns()
             this.scenery = new Scenery()
             this.areas = new Areas()
-            this.spiderman = new Spiderman()
-            this.dog = new Dog()
             this.pandoraFence = new PandoraFence()
             this.territory = new Territory()
             this.agent = new Agent()
 
             // 可驾驶的船：必须在 floor（要读地形顶点算水深）以及 player / interactivePoints / map 都建好之后
             this.boats = new Boats()
+
+            // 静态场景合批：把几百个独立小 mesh 按材质合并，大幅降低 draw call
+            if(this.game.scene)
+                this.staticBatchResult = staticBatch(this.game.scene)
         }
         else if(step === 2)
         {

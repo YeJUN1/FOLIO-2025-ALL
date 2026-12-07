@@ -23,10 +23,6 @@
     <meta property="og:description" content="Bruno Simon's creative portfolio">
     <meta property="og:image" content="https://bruno-simon.com/social/share-image.png?cb=a">
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&family=Nunito:wght@400;700;900&display=block" rel="stylesheet">
-    
     <link rel="stylesheet" href="./style/index.styl">
 
     <link rel="icon" type="image/png" href="/favicons/favicon-96x96.png" sizes="96x96" />
@@ -36,10 +32,18 @@
     <meta name="apple-mobile-web-app-title" content="Bruno's" />
     <link rel="manifest" href="/favicons/site.webmanifest" />
 
-    <link rel="preload" href="/respawns/respawnsReferences-compressed.glb" as="fetch" crossorigin>
-    <link rel="preload" href="/behindTheScene/stars.ktx" as="fetch" crossorigin>
-    <link rel="preload" href="/intro/sound.ktx" as="fetch" crossorigin>
-    <link rel="preload" href="/palette.ktx" as="fetch" crossorigin>
+    <link rel="preconnect" href="https://dinghaochen.me" crossorigin>
+    <link rel="preload" href="./respawns/respawnsReferences-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="./behindTheScene/stars.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="./intro/sound.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="./palette.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="./character/character-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="./terrain/terrain-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="./vehicle/revuelto-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="./areas/areas-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="./garden/stoneFence-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="./fences/bambooFence-compressed.glb?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="./terrain/terrain.ktx?cb=1" as="fetch" crossorigin>
     
     <!-- Analytics -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-JMSN30BQ5J"></script>
@@ -90,6 +94,21 @@
                                 <svg class="account-reveal-slash" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
                             </button>
                         </div>
+                    </div>
+
+                    <div class="account-field">
+                        <label class="account-field-label" for="account-territory">出生地盘 · Spawn</label>
+                        <select id="account-territory" class="js-account-territory">
+                            <option value="territoryDingHaochen" selected>丁浩宸的地盘</option>
+                            <option value="territoryTangYilin">唐一琳的地盘</option>
+                            <option value="territoryXuYiheng">须翊恒的地盘</option>
+                            <option value="territoryGongHaoxiang">龚浩翔的地盘</option>
+                            <option value="territoryChenAilin">陈艾琳的地盘</option>
+                            <option value="territoryShuWen">舒雯的地盘</option>
+                            <option value="territoryHuangXiao">黄骁的地盘</option>
+                            <option value="territoryYeJun">叶俊的地盘</option>
+                            <option value="landing">中央小岛（不选地盘）</option>
+                        </select>
                     </div>
 
                     <div class="js-account-confirm-field account-field is-hidden">
@@ -1025,6 +1044,11 @@
             <div class="js-items items"></div>
         </div>
 
+    </div>
+
+    <div class="js-online-badge online-badge is-offline">
+        <span class="online-badge-dot" aria-hidden="true"></span>
+        <span class="js-online-badge-text online-badge-text">未连接</span>
     </div>
 
     <script type="module" src="./index.js"></script>
