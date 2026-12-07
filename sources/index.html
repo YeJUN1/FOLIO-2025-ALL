@@ -23,10 +23,7 @@
     <meta property="og:description" content="Bruno Simon's creative portfolio">
     <meta property="og:image" content="https://bruno-simon.com/social/share-image.png?cb=a">
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&family=Nunito:wght@400;700;900&display=block" rel="stylesheet">
-    
+    <link rel="stylesheet" href="./style/fonts-local.css">
     <link rel="stylesheet" href="./style/index.styl">
 
     <link rel="icon" type="image/png" href="/favicons/favicon-96x96.png" sizes="96x96" />
@@ -41,9 +38,7 @@
     <link rel="preload" href="/behindTheScene/stars.ktx?cb=1" as="fetch" crossorigin>
     <link rel="preload" href="/intro/sound.ktx?cb=1" as="fetch" crossorigin>
     <link rel="preload" href="/palette.ktx?cb=1" as="fetch" crossorigin>
-    <!-- 体积最大的三个主场景资源：让下载在 HTML 解析阶段就开始，与 JS 解析并行 -->
-    <link rel="preload" href="/vehicle/revuelto-low-compressed.glb?cb=1" as="fetch" crossorigin>
-    <link rel="preload" href="/areas/areas-compressed.glb?cb=1" as="fetch" crossorigin>
+    <!-- 地形是物理和地面的基础，保持预加载；车辆与场景模型改为进入后渐进加载 -->
     <link rel="preload" href="/terrain/terrain.ktx?cb=1" as="fetch" crossorigin>
     
     <!-- Analytics：等进入完成（window.__folioEntered）后再加载，避免和场景资源抢连接 -->

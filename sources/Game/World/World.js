@@ -56,7 +56,12 @@ export class World
         }
         else if(step === 1)
         {
-            this.visualVehicle = new VisualVehicle(this.game.resources.vehicle.scene)
+            // 车辆模型（约 1.08MB）改为进入后渐进加载，先用占位对象避免依赖报错
+            this.visualVehicle = {
+                __progressiveStub: true,
+                screenPosition: new THREE.Vector3(0, - 999, 0),
+                destroy() {},
+            }
             this.floor = new Floor()
             this.waterSurface = new WaterSurface()
             this.grass = new Grass()
@@ -80,7 +85,9 @@ export class World
             this.poleLights = new PoleLights()
             this.lanterns = new Lanterns()
             this.scenery = new Scenery()
-            this.areas = new Areas()
+            // 场景区域模型（约 639KB）改为进入后渐进加载，先保留空对象
+            this.areas = {}
+            this.areasLoaded = false
             // 蜘蛛侠雕像 547 KB，资源在进入动画期间才加载，见 Game.loadSpiderman()
             this.spiderman = null
             this.pandoraFence = new PandoraFence()
@@ -91,6 +98,49 @@ export class World
         {
             this.whispers = new Whispers()
         }
+    }
+
+    /**
+     * 进入后渐进加载车辆与场景模型，避免首屏等待约 1.7MB。
+     * 加载完成后替换占位车辆并创建区域对象。
+     */
+    loadDeferredResources(attempt = 0)
+    {
+        if(this.deferredLoaded || this.deferredLoading)
+            return
+
+        this.deferredLoading = true
+
+        const compressed = !!import.meta.env.VITE_COMPRESSED
+        const suffix = compressed ? '-compressed' : ''
+        const cb = '?cb=1'
+
+        this.game.resourcesLoader.load([
+            [ 'vehicle', `vehicle/revuelto-low${suffix}.glb${cb}`, 'gltf' ],
+            [ 'areasModel', `areas/areas${suffix}.glb${cb}`, 'gltf' ],
+        ]).then((resources) =>
+        {
+            this.game.resources = { ...resources, ...this.game.resources }
+
+            if(this.visualVehicle && this.visualVehicle.__progressiveStub)
+                this.visualVehicle = new VisualVehicle(resources.vehicle.scene)
+
+            if(!this.areasLoaded)
+            {
+                this.areas = new Areas()
+                this.areasLoaded = true
+            }
+
+            this.deferredLoading = false
+            this.deferredLoaded = true
+        }).catch((error) =>
+        {
+            this.deferredLoading = false
+            console.warn(`[folio] 渐进资源加载失败：${error}`)
+
+            if(attempt < 2)
+                setTimeout(() => this.loadDeferredResources(attempt + 1), 3000)
+        })
     }
 
     setPhysicalFloor()
