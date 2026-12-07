@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node scripts/dev-all.js",
     "dev:game": "vite --mode development",
-    "build": "vite build --mode production",
+    "build": "vite build --mode production && node scripts/precompress.js",
     "preview": "vite preview",
     "multiplayer": "node multiplayer/server.js",
     "compress": "node scripts/compress.js static/",
