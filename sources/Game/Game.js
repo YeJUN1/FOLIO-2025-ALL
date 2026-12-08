@@ -148,6 +148,9 @@ export class Game
         this.explosions = new Explosions()
         this.world = new World()
 
+        // 轻量首屏：3D 首帧后淡出；物理引擎与高清模型继续在其后后台加载
+        this.ticker.wait(2, () => document.documentElement.classList.add('is-booted'))
+
         // Load and init RAPIER
         const rapierPromise = import('@dimforge/rapier3d')
 

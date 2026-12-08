@@ -1,9 +1,9 @@
 // 构建后注入首屏关键资源预加载：
-// - Rapier WASM（物理引擎，启动时动态 import）
-// - Draco / Basis 解码器（解析首个模型和 KTX 纹理前必须就绪）
-// - 主场景大资源提升 fetchpriority
-// 这些资源目前在 JS 解析后才被发现，提前到 HTML 阶段可显著缩短入场时间。
-import { access, readdir, readFile, writeFile } from 'node:fs/promises'
+// - 物理引擎（Rapier）不再预加载，由主包解析后按需拉取，避免与首屏渲染争抢带宽
+// - Draco / Basis 解码器以低优先级预加载（模型解析时再使用）
+// - 地形保持高优先级
+// 仅把真正阻塞首屏的资源提前到 HTML 阶段。
+import { access, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const ROOT = process.argv[2] || 'dist'
@@ -33,23 +33,10 @@ if(html.includes(MARKER))
     process.exit(0)
 }
 
-const assets = await readdir(join(ROOT, 'assets'))
-const rapierWasm = assets.find((name) => /^rapier_wasm3d_bg-.*\.wasm$/.test(name))
-const rapierChunk = assets.find((name) => /^rapier-.*\.js$/.test(name))
-
 const links = []
 const push = (link) => links.push(link.replace('<link ', `<link ${MARKER} `))
 
-if(rapierChunk)
-{
-    push(`<link rel="modulepreload" crossorigin fetchpriority="high" href="./assets/${rapierChunk}" `)
-}
-
-if(rapierWasm)
-{
-    push(`<link rel="preload" href="./assets/${rapierWasm}" as="fetch" type="application/wasm" crossorigin fetchpriority="high" `)
-}
-
+// 物理引擎（Rapier）不预加载：由主包解析后按需拉取，避免与首屏渲染争抢带宽
 for(const [ href, type ] of [
     [ './draco/draco_wasm_wrapper.js', null ],
     [ './draco/draco_decoder.wasm', 'application/wasm' ],
@@ -62,7 +49,7 @@ for(const [ href, type ] of [
     if(await exists(file))
     {
         const typeAttribute = type ? ` type="${type}"` : ''
-        push(`<link rel="preload" href="${href}" as="fetch"${typeAttribute} crossorigin fetchpriority="high" `)
+        push(`<link rel="preload" href="${href}" as="fetch"${typeAttribute} crossorigin fetchpriority="low" `)
     }
 }
 

@@ -5,7 +5,7 @@ import { join, extname } from 'node:path'
 import { brotliCompressSync, gzipSync, constants } from 'node:zlib'
 
 const ROOT = process.argv[2] || 'dist'
-const EXTENSIONS = new Set([ '.html', '.js', '.css', '.svg', '.json', '.wasm', '.xml', '.map' ])
+const EXTENSIONS = new Set([ '.html', '.js', '.css', '.svg', '.json', '.wasm', '.xml', '.map', '.glb', '.ktx' ])
 const MIN_BYTES = 1024
 
 const walk = async (directory) =>
