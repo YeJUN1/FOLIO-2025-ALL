@@ -1,0 +1,264 @@
+{
+  "version": 1,
+  "base": {
+    "mainHost": "47-106-198-49.sslip.io",
+    "routesInclude": "/etc/nginx/snippets/games-routes.conf",
+    "tls": {
+      "protocols": "TLSv1.2 TLSv1.3",
+      "ciphers": "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305",
+      "sessionCache": "shared:SSL:10m",
+      "sessionTimeout": "1d"
+    }
+  },
+  "games": [
+    {
+      "id": "zero",
+      "name": "ZERO PROTOCOL",
+      "subtitle": "零界协议",
+      "genre": "第一人称射击",
+      "mode": "多人联机",
+      "players": "联机",
+      "description": "进入零界战场，在立体地形中完成战术对抗。",
+      "url": "https://zero.47-106-198-49.sslip.io/",
+      "accent": "#ff3d6e",
+      "external": true,
+      "sso": true,
+      "nginx": {
+        "type": "subdomain",
+        "file": "zero-protocol.conf",
+        "serverName": "zero.47-106-198-49.sslip.io",
+        "cert": "/etc/letsencrypt/live/zero.47-106-198-49.sslip.io/fullchain.pem",
+        "key": "/etc/letsencrypt/live/zero.47-106-198-49.sslip.io/privkey.pem",
+        "clientMaxBodySize": "20m",
+        "upstream": "http://127.0.0.1:8787",
+        "locations": [
+          {
+            "match": "prefix",
+            "path": "/assets/",
+            "expires": "1y",
+            "immutable": true
+          },
+          {
+            "match": "exact",
+            "path": "/api/room/events",
+            "buffering": false,
+            "readTimeout": 3600
+          },
+          {
+            "match": "prefix",
+            "path": "/ws",
+            "websocket": true,
+            "readTimeout": 3600,
+            "sendTimeout": 3600
+          },
+          {
+            "match": "prefix",
+            "path": "/",
+            "readTimeout": 300
+          }
+        ],
+        "health": "http://127.0.0.1:8787/api/status"
+      }
+    },
+    {
+      "id": "kards",
+      "name": "KARDS",
+      "subtitle": "二战卡牌",
+      "genre": "策略卡牌",
+      "mode": "在线对战",
+      "players": "联机",
+      "warmPriority": 2,
+      "description": "构筑你的战线，调度部队与战术，在牌桌上击溃对手。",
+      "url": "/kards/",
+      "accent": "#ffb545",
+      "external": false,
+      "sso": true,
+      "nginx": {
+        "type": "path",
+        "redirects": [
+          {
+            "from": "/kards",
+            "to": "/kards/"
+          }
+        ],
+        "locations": [
+          {
+            "match": "exact",
+            "path": "/kards/",
+            "proxy": "http://127.0.0.1:4100",
+            "stripPrefix": true,
+            "revalidate": true
+          },
+          {
+            "match": "prefix",
+            "path": "/kards/assets/",
+            "alias": "/var/www/kards/assets/",
+            "expires": "30d",
+            "immutable": true,
+            "accessLog": false
+          },
+          {
+            "match": "prefix",
+            "path": "/kards/",
+            "proxy": "http://127.0.0.1:4100",
+            "stripPrefix": true,
+            "readTimeout": 3600,
+            "sendTimeout": 3600
+          },
+          {
+            "match": "prefix",
+            "path": "/api/",
+            "proxy": "http://127.0.0.1:4100",
+            "buffering": false,
+            "readTimeout": 3600,
+            "sendTimeout": 3600
+          }
+        ],
+        "health": "http://127.0.0.1:4100/api/health"
+      }
+    },
+    {
+      "id": "folio",
+      "name": "FOLIO",
+      "subtitle": "3D 世界",
+      "genre": "开放探索",
+      "mode": "多人联机",
+      "players": "联机",
+      "warmPriority": 3,
+      "warmDeep": true,
+      "warmAssets": [
+        "/folio/vehicle/revuelto-low-compressed.glb?cb=1",
+        "/folio/areas/areas-compressed.glb?cb=1"
+      ],
+      "description": "驾驶、漫游与收集，在可交互的 3D 场景中与其他玩家一起自由探索。",
+      "url": "/folio/",
+      "accent": "#45e0ff",
+      "external": false,
+      "sso": false,
+      "nginx": {
+        "type": "path",
+        "redirects": [
+          {
+            "from": "/folio",
+            "to": "/folio/"
+          }
+        ],
+        "locations": [
+          {
+            "match": "exact",
+            "path": "/folio/",
+            "alias": "/var/www/folio/dist/",
+            "index": "index.html"
+          },
+          {
+            "match": "exact",
+            "path": "/folio/index.html",
+            "alias": "/var/www/folio/dist/index.html",
+            "revalidate": true
+          },
+          {
+            "match": "prefix",
+            "path": "/folio/assets/",
+            "alias": "/var/www/folio/dist/assets/",
+            "expires": "1y",
+            "immutable": true
+          },
+          {
+            "match": "prefix",
+            "path": "/folio/fonts/",
+            "alias": "/var/www/folio/dist/fonts/",
+            "expires": "30d",
+            "immutable": true,
+            "accessLog": false
+          },
+          {
+            "match": "prefix",
+            "path": "/folio/sounds/",
+            "alias": "/var/www/folio/dist/sounds/",
+            "expires": "30d",
+            "accessLog": false
+          },
+          {
+            "match": "prefix",
+            "path": "/folio/",
+            "alias": "/var/www/folio/dist/",
+            "index": "index.html",
+            "tryFiles": "$uri $uri/ =404",
+            "expires": "7d"
+          },
+          {
+            "match": "prefix",
+            "path": "/ws",
+            "proxy": "http://127.0.0.1:3200",
+            "websocket": true,
+            "readTimeout": 3600,
+            "sendTimeout": 3600
+          },
+          {
+            "match": "exact",
+            "path": "/health",
+            "proxy": "http://127.0.0.1:3200/health",
+            "accessLog": false
+          }
+        ],
+        "health": "http://127.0.0.1:3200/health"
+      }
+    },
+    {
+      "id": "forge",
+      "name": "千锤百炼",
+      "subtitle": "锻刀模拟",
+      "genre": "模拟经营",
+      "mode": "单人锻造",
+      "players": "单人",
+      "warmPriority": 1,
+      "description": "选材、锻打、淬火、开刃，在千锤百炼中打造属于你的名刀。",
+      "url": "/forge/",
+      "accent": "#e0a45c",
+      "external": false,
+      "sso": false,
+      "deploy": {
+        "local": "C:\\Users\\93990\\Desktop\\code\\锻刀",
+        "remote": "/var/www/forge",
+        "exclude": [
+          "server.js",
+          "*.lnk",
+          "*.bat"
+        ],
+        "clean": true
+      },
+      "nginx": {
+        "type": "path",
+        "redirects": [
+          {
+            "from": "/forge",
+            "to": "/forge/"
+          }
+        ],
+        "locations": [
+          {
+            "match": "exact",
+            "path": "/forge/",
+            "alias": "/var/www/forge/",
+            "index": "index.html"
+          },
+          {
+            "match": "exact",
+            "path": "/forge/index.html",
+            "alias": "/var/www/forge/index.html",
+            "revalidate": true
+          },
+          {
+            "match": "prefix",
+            "path": "/forge/",
+            "alias": "/var/www/forge/",
+            "index": "index.html",
+            "tryFiles": "$uri $uri/ =404",
+            "expires": "1h"
+          }
+        ],
+        "health": "http://127.0.0.1/forge/"
+      }
+    }
+  ]
+}
