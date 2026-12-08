@@ -23,6 +23,7 @@
     <meta property="og:description" content="Bruno Simon's creative portfolio">
     <meta property="og:image" content="https://bruno-simon.com/social/share-image.png?cb=a">
 
+    <!-- 字体已改为 static/fonts 自托管（见 style/fonts.styl），不再请求 Google Fonts -->
     <link rel="stylesheet" href="./style/index.styl">
 
     <link rel="icon" type="image/png" href="/favicons/favicon-96x96.png" sizes="96x96" />
@@ -32,6 +33,7 @@
     <meta name="apple-mobile-web-app-title" content="Bruno's" />
     <link rel="manifest" href="/favicons/site.webmanifest" />
 
+    <!-- 预载资源（compressed + ktx 版本，和 VITE_COMPRESSED=1 匹配）-->
     <link rel="preconnect" href="https://dinghaochen.me" crossorigin>
     <link rel="preload" href="./respawns/respawnsReferences-compressed.glb?cb=1" as="fetch" crossorigin>
     <link rel="preload" href="./behindTheScene/stars.ktx?cb=1" as="fetch" crossorigin>

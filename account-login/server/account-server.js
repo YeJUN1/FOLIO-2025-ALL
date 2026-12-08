@@ -71,12 +71,28 @@ function loadDotEnv()
 }
 loadDotEnv()
 
-// 管理员账号：.env 里用逗号分隔用户名（大小写不敏感，和数据库里存的小写键一致）。
+// 管理员账号来源有两处，合并后生效（大小写不敏感，和数据库里存的小写键一致）：
+//   1. 同目录 admins.json —— 跟随 git 仓库走，推上去部署重启就生效
+//   2. .env 的 ADMIN_USERNAMES（逗号分隔）—— 只存在服务器本机，不进仓库
 // 该用户名注册 / 登录时自动写成 users.role='admin'，永久有效。
+function loadRepoAdmins()
+{
+    try
+    {
+        const file = path.join(currentDirectory, 'admins.json')
+        const list = JSON.parse(fs.readFileSync(file, 'utf8'))
+
+        return Array.isArray(list) ? list : []
+    }
+    catch
+    {
+        return []
+    }
+}
+
 const ADMIN_USERNAMES = new Set(
-    String(process.env.ADMIN_USERNAMES || '')
-        .split(',')
-        .map((name) => name.trim().toLowerCase())
+    [ ...String(process.env.ADMIN_USERNAMES || '').split(','), ...loadRepoAdmins() ]
+        .map((name) => String(name).trim().toLowerCase())
         .filter(Boolean)
 )
 

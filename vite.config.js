@@ -43,7 +43,29 @@ export default {
         emptyOutDir: true, // Empty the folder first
         sourcemap: false, // Add sourcemap
         minify: 'esbuild', // 显式开启压缩（默认值在这套插件组合下可能不生效）
-        cssMinify: true
+        cssMinify: true,
+        // 把体积最大的依赖拆成独立 chunk：首次加载能并行下载，
+        // 之后改业务代码也不会让浏览器把 three / rapier 整包重新拉一遍。
+        rollupOptions:
+        {
+            output:
+            {
+                manualChunks(id)
+                {
+                    if(!id.includes('node_modules'))
+                        return
+
+                    if(id.includes('node_modules/three'))
+                        return 'three'
+
+                    if(id.includes('@dimforge/rapier3d'))
+                        return 'rapier'
+
+                    if(id.includes('tweakpane') || id.includes('stats-gl') || id.includes('howler') || id.includes('gsap'))
+                        return 'vendor'
+                }
+            }
+        }
     },
     plugins:
     [
