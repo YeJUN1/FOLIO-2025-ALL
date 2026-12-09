@@ -3,7 +3,7 @@ import { Game } from './Game.js'
 
 export class Respawns
 {
-    constructor(defaultName = 'landing')
+    constructor(defaultName = 'territoryYeJun')
     {
         this.game = Game.getInstance()
         this.defaultName = defaultName
@@ -48,6 +48,13 @@ export class Respawns
         this.items.set('fence', {
             name: 'fence',
             position: new THREE.Vector3(20, 4, -57),
+            rotation: 0,
+        })
+
+        // 叶俊（叶老师）地盘中心出生点（x∈[-42,10], z∈[-8,22]）
+        this.items.set('territoryYeJun', {
+            name: 'territoryYeJun',
+            position: new THREE.Vector3(-16, 4, 7),
             rotation: 0,
         })
     }

@@ -26,6 +26,37 @@
   font-style: normal;
 }
 
+// 原本从 fonts.googleapis.com 外链拉取，国内经常连不上、还会卡住首屏文字。
+// 改成自托管 latin 子集（每份 16~27KB），页面不再依赖外网字体。
+@font-face {
+  font-family: 'Amatic SC';
+  src: url('../fonts/AmaticSC-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+  font-style: normal;
+}
+@font-face {
+  font-family: 'Nunito';
+  src: url('../fonts/Nunito-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+  font-style: normal;
+}
+@font-face {
+  font-family: 'Nunito';
+  src: url('../fonts/Nunito-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+  font-style: normal;
+}
+@font-face {
+  font-family: 'Nunito';
+  src: url('../fonts/Nunito-Black.woff2') format('woff2');
+  font-weight: 900;
+  font-display: swap;
+  font-style: normal;
+}
+
 .fonts-loader
     position fixed
     top calc(100% + 1px)

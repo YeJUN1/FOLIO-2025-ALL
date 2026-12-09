@@ -362,6 +362,25 @@
                         display initial
 
     // 「划地盘」领地主人名牌（常驻显示，矩形中心，木色底呼应木质围栏）
+    // 领地半透明色块（Map.setTerritoryZones，无边框，中心只写人名）
+    .territory-zone
+        position absolute
+        pointer-events none
+        display flex
+        align-items center
+        justify-content center
+
+        .name
+            font-weight 700
+            font-size 22px
+            color #ffffff
+            white-space nowrap
+            text-shadow 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000
+
+            @media only screen and (max-width 520px)
+                font-size 14px
+                text-shadow 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000
+
     .territory-label
         position absolute
         transform translate(-50%, -50%)

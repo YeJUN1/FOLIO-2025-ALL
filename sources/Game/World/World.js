@@ -29,8 +29,12 @@ import { Fences } from './Fences.js'
 import { Benches } from './Benches.js'
 import { Scenery } from './Scenery.js'
 import { Spiderman } from './Spiderman.js'
+import { Dog } from './Dog.js'
 import { PandoraFence } from './PandoraFence.js'
 import { Territory } from './Territory.js'
+import { Boats } from './Boats.js'
+import { COMMAND_BASE_CONFIG } from './commandBaseConfig.js'
+import { Agent } from './Agent.js'
 
 export class World
 {
@@ -69,9 +73,9 @@ export class World
             this.snow = new Snow()
             this.visualTornado = new VisualTornado()
             this.bushes = new Bushes()
-            this.birchTrees = new Trees('Birch Tree', this.game.resources.birchTreesVisualModel.scene, this.game.resources.birchTreesReferencesModel.scene.children, '#ff4f2b', '#ff903f')
-            this.oakTrees = new Trees('Oak Tree', this.game.resources.oakTreesVisualModel.scene, this.game.resources.oakTreesReferencesModel.scene.children, '#b4b536', '#d8cf3b')
-            this.cherryTrees = new Trees('Cherry Tree', this.game.resources.cherryTreesVisualModel.scene, this.game.resources.cherryTreesReferencesModel.scene.children, '#ff6d6d', '#ff9990')
+            this.birchTrees = new Trees('Birch Tree', this.game.resources.birchTreesVisualModel.scene, this.filterSceneryOutside(this.game.resources.birchTreesReferencesModel.scene.children), '#ff4f2b', '#ff903f')
+            this.oakTrees = new Trees('Oak Tree', this.game.resources.oakTreesVisualModel.scene, this.filterSceneryOutside(this.game.resources.oakTreesReferencesModel.scene.children), '#b4b536', '#d8cf3b')
+            this.cherryTrees = new Trees('Cherry Tree', this.game.resources.cherryTreesVisualModel.scene, this.filterSceneryOutside(this.game.resources.cherryTreesReferencesModel.scene.children), '#ff6d6d', '#ff9990')
             this.flowers = new Flowers()
             this.bricks = new Bricks()
             this.fences = new Fences()
@@ -82,13 +86,36 @@ export class World
             this.scenery = new Scenery()
             this.areas = new Areas()
             this.spiderman = new Spiderman()
+            this.dog = new Dog()
             this.pandoraFence = new PandoraFence()
             this.territory = new Territory()
+            this.agent = new Agent()
+
+            // 可驾驶的船：必须在 floor（要读地形顶点算水深）以及 player / interactivePoints / map 都建好之后
+            this.boats = new Boats()
         }
         else if(step === 2)
         {
             this.whispers = new Whispers()
         }
+    }
+
+    /**
+     * 剔除私塾落点半径内的树木引用，避免大树/树冠穿过建筑（「夹杂」问题）。
+     * 只影响传进 Trees 的数组副本，不动原始资源；草是程序化散布，不在此列。
+     */
+    filterSceneryOutside(_children)
+    {
+        const { x, z } = COMMAND_BASE_CONFIG.position
+        const radiusSq = COMMAND_BASE_CONFIG.clearRadius * COMMAND_BASE_CONFIG.clearRadius
+
+        return _children.filter((child) =>
+        {
+            const dx = child.position.x - x
+            const dz = child.position.z - z
+
+            return dx * dx + dz * dz > radiusSq
+        })
     }
 
     setPhysicalFloor()

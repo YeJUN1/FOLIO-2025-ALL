@@ -1,0 +1,916 @@
+// 积分系统 HUD + 面板
+
+.points-ui
+    position fixed
+    top 18px
+    left 18px
+    z-index 40
+    display none
+    font-family inherit
+    --tier-color #7cb342
+    --surface rgba(14, 18, 24, 0.82)
+    --surface-2 rgba(255, 255, 255, 0.04)
+    --border rgba(255, 255, 255, 0.12)
+    --text #f2f5f9
+    --muted #97a3b4
+    color var(--text)
+
+    html.is-started &
+        display block
+
+    html.input-filter-intro &
+        display none
+
+    *
+        box-sizing border-box
+
+    button
+        font inherit
+        cursor pointer
+
+    // ---- 角标 ----
+
+    .points-badge
+        position relative
+        display flex
+        align-items center
+        gap 10px
+        padding 8px 14px 8px 8px
+        background var(--surface)
+        border 1px solid var(--border)
+        border-radius 999px
+        color var(--text)
+        backdrop-filter blur(12px)
+        box-shadow 0 8px 24px #00000055, inset 0 1px 0 #ffffff14
+        transition transform 0.15s, border-color 0.2s
+
+        &:hover
+            border-color var(--tier-color)
+            transform translateY(-1px)
+
+    .points-ring
+        position relative
+        width 44px
+        height 44px
+        flex none
+
+        svg
+            width 100%
+            height 100%
+            transform rotate(-90deg)
+
+        circle
+            fill none
+            stroke-width 3
+            stroke-linecap round
+
+        .track
+            stroke #ffffff1f
+
+        .fill
+            stroke var(--tier-color)
+            filter drop-shadow(0 0 4px var(--tier-color))
+            transition stroke-dashoffset 0.5s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s
+
+        .level
+            position absolute
+            inset 0
+            display flex
+            align-items center
+            justify-content center
+            font-size 15px
+            font-weight 900
+            letter-spacing -0.5px
+            color var(--text)
+
+    .points-meta
+        display flex
+        flex-direction column
+        align-items flex-start
+        line-height 1.1
+
+        .tier
+            font-size 10px
+            font-weight 700
+            letter-spacing 1.4px
+            text-transform uppercase
+            color var(--tier-color)
+
+        .value
+            font-size 19px
+            font-weight 900
+            font-variant-numeric tabular-nums
+            letter-spacing -0.3px
+
+    .points-flow
+        position absolute
+        top -8px
+        right -6px
+        padding 2px 7px
+        border-radius 999px
+        background #455a64
+        color #ffffff
+        font-size 11px
+        font-weight 900
+        font-variant-numeric tabular-nums
+        letter-spacing 0.4px
+        opacity 0
+        transform scale(0.6)
+        transition opacity 0.15s, transform 0.15s
+        pointer-events none
+
+        &.is-positive
+            background #2e7d32
+
+        &.is-negative
+            background #c62828
+
+        &.is-visible
+            opacity 1
+            transform scale(1)
+
+    .points-rank
+        position absolute
+        bottom -7px
+        right -6px
+        padding 1px 6px
+        border-radius 999px
+        background var(--tier-color)
+        color #0b0e13
+        font-size 10px
+        font-weight 900
+        letter-spacing 0.3px
+        opacity 0
+        transform scale(0.7)
+        transition opacity 0.2s, transform 0.2s
+        pointer-events none
+
+        &.is-visible
+            opacity 1
+            transform scale(1)
+
+    .points-float
+        position absolute
+        left 50%
+        top 100%
+        transform translate(-50%, 4px)
+        padding 3px 10px
+        border-radius 999px
+        background var(--tier-color)
+        color #0b0e13
+        font-size 12px
+        font-weight 900
+        white-space nowrap
+        pointer-events none
+        opacity 0
+        box-shadow 0 4px 14px #00000055
+
+        &.is-showing
+            animation points-float 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards
+
+    &.is-levelup .points-badge
+        animation points-levelup 1.6s ease-out
+
+    // ---- 面板 ----
+
+    .points-panel
+        position fixed
+        top 50%
+        left 50%
+        transform translate(-50%, -46%) scale(0.96)
+        width 520px
+        max-width calc(100vw - 32px)
+        max-height 74vh
+        display flex
+        flex-direction column
+        background var(--surface)
+        border 1px solid var(--border)
+        border-radius 18px
+        backdrop-filter blur(18px)
+        box-shadow 0 24px 80px #00000088, inset 0 1px 0 #ffffff12
+        opacity 0
+        pointer-events none
+        transition opacity 0.2s, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)
+        overflow hidden
+
+    &.is-open .points-panel
+        opacity 1
+        transform translate(-50%, -50%) scale(1)
+        pointer-events auto
+
+    .points-head
+        display flex
+        align-items flex-start
+        justify-content space-between
+        padding 16px 18px 10px
+        border-bottom 1px solid var(--border)
+
+        .titles
+            display flex
+            flex-direction column
+            gap 3px
+
+        .title
+            font-size 20px
+            font-weight 900
+            letter-spacing -0.3px
+
+        .sub
+            font-size 11px
+            color var(--muted)
+            letter-spacing 0.6px
+            text-transform uppercase
+
+    .points-close
+        width 30px
+        height 30px
+        display flex
+        align-items center
+        justify-content center
+        background var(--surface-2)
+        border 1px solid var(--border)
+        border-radius 10px
+        color var(--text)
+        font-size 18px
+        line-height 1
+        transition background 0.15s
+
+        &:hover
+            background #ffffff1f
+
+    .points-tabs
+        display flex
+        gap 4px
+        padding 10px 14px 0
+        border-bottom 1px solid var(--border)
+
+        button
+            flex 1
+            padding 8px 6px 10px
+            background none
+            border none
+            border-bottom 2px solid transparent
+            color var(--muted)
+            font-size 12px
+            font-weight 700
+            letter-spacing 0.8px
+            text-transform uppercase
+            transition color 0.15s, border-color 0.15s
+
+            &:hover
+                color var(--text)
+
+            &.is-active
+                color var(--tier-color)
+                border-bottom-color var(--tier-color)
+
+    .points-body
+        padding 16px 18px 18px
+        overflow-y auto
+        overscroll-behavior contain
+
+    // ---- Overview ----
+
+    .overview-hero
+        display flex
+        flex-direction column
+        align-items center
+        gap 4px
+        padding 18px 12px 20px
+        background radial-gradient(circle at 50% 0%, #ffffff0f, transparent 70%)
+        border 1px solid var(--border)
+        border-radius 14px
+
+        .hero-score
+            font-size 40px
+            font-weight 900
+            letter-spacing -1.5px
+            font-variant-numeric tabular-nums
+            line-height 1
+
+        .hero-tier
+            display flex
+            align-items center
+            justify-content center
+            gap 6px
+            font-size 12px
+            font-weight 900
+            letter-spacing 2px
+            text-transform uppercase
+
+            .tier-icon
+                width 16px
+                height 16px
+                flex none
+
+        .hero-next
+            font-size 12px
+            color var(--muted)
+
+    .overview-grid
+        display grid
+        grid-template-columns 1fr 1fr
+        gap 8px
+        margin-top 10px
+
+        .cell
+            display flex
+            flex-direction column
+            gap 3px
+            padding 10px 12px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 12px
+
+            .label
+                font-size 10px
+                font-weight 700
+                letter-spacing 1px
+                text-transform uppercase
+                color var(--muted)
+
+            .val
+                font-size 16px
+                font-weight 900
+                font-variant-numeric tabular-nums
+
+    // ---- Stats ----
+
+    .stat-list
+        display flex
+        flex-direction column
+        gap 2px
+
+    .stat-row
+        display flex
+        justify-content space-between
+        align-items center
+        padding 9px 10px
+        border-radius 8px
+
+        &:nth-child(odd)
+            background var(--surface-2)
+
+        .label
+            font-size 12px
+            color var(--muted)
+
+        .val
+            font-size 13px
+            font-weight 700
+            font-variant-numeric tabular-nums
+
+    // ---- Ledger ----
+
+    .ledger-head
+        display flex
+        justify-content space-between
+        align-items center
+        margin-bottom 10px
+
+        .ledger-title
+            font-size 10px
+            font-weight 700
+            letter-spacing 1px
+            text-transform uppercase
+            color var(--muted)
+
+    .ledger-filters
+        display flex
+        gap 6px
+        margin-bottom 10px
+
+        button
+            padding 4px 11px
+            border 1px solid var(--border)
+            border-radius 999px
+            background transparent
+            color var(--muted)
+            font-size 10px
+            font-weight 700
+            letter-spacing 1px
+            text-transform uppercase
+            cursor pointer
+            transition border-color 0.15s, color 0.15s, background 0.15s
+
+            &:hover
+                color var(--text)
+                border-color var(--text)
+
+            &.is-active
+                background var(--text)
+                border-color var(--text)
+                color #0b0e13
+
+    .ledger-export
+        padding 5px 10px
+        background var(--surface-2)
+        border 1px solid var(--border)
+        border-radius 8px
+        color var(--text)
+        font-size 11px
+        font-weight 700
+        transition border-color 0.15s, color 0.15s
+
+        &:hover
+            border-color var(--tier-color)
+
+        &.is-done
+            color #66bb6a
+            border-color #66bb6a
+
+    .ledger-list
+        display flex
+        flex-direction column
+        gap 4px
+
+    .ledger-row
+        display grid
+        grid-template-columns 1fr auto auto auto
+        align-items center
+        gap 10px
+        padding 8px 10px
+        background var(--surface-2)
+        border-radius 8px
+
+        &.is-mine
+            box-shadow inset 2px 0 0 var(--tier-color)
+            background rgba(255, 255, 255, 0.06)
+
+        .peer
+            font-size 12px
+            color var(--muted)
+            overflow hidden
+            text-overflow ellipsis
+            white-space nowrap
+
+        .delta
+            font-size 13px
+            font-weight 900
+            font-variant-numeric tabular-nums
+
+        .after
+            font-size 11px
+            color var(--muted)
+            font-variant-numeric tabular-nums
+
+        .time
+            font-size 10px
+            color var(--muted)
+            font-variant-numeric tabular-nums
+
+    .is-positive
+        color #66bb6a
+
+    .is-negative
+        color #ef5350
+
+    .ledger-empty
+        display flex
+        flex-direction column
+        gap 6px
+        align-items center
+        padding 28px 12px
+        text-align center
+        font-size 13px
+        font-weight 700
+
+        span
+            font-size 11px
+            font-weight 400
+            color var(--muted)
+            line-height 1.5
+
+    // ---- Transfer ----
+
+    .transfer-available
+        display flex
+        justify-content space-between
+        align-items center
+        padding 12px 14px
+        margin-bottom 12px
+        background var(--surface-2)
+        border 1px solid var(--border)
+        border-radius 12px
+
+        .label
+            font-size 10px
+            font-weight 700
+            letter-spacing 1px
+            text-transform uppercase
+            color var(--muted)
+
+        .val
+            font-size 20px
+            font-weight 900
+            font-variant-numeric tabular-nums
+            color var(--tier-color)
+
+    .transfer-section
+        margin-bottom 12px
+
+    .transfer-label
+        margin-bottom 6px
+        font-size 10px
+        font-weight 700
+        letter-spacing 1px
+        text-transform uppercase
+        color var(--muted)
+
+    .transfer-players
+        display flex
+        flex-direction column
+        gap 4px
+        max-height 190px
+        overflow-y auto
+
+    .transfer-player
+        display grid
+        grid-template-columns 1fr auto auto 16px
+        align-items center
+        gap 10px
+        padding 8px 12px
+        background var(--surface-2)
+        border 1px solid transparent
+        border-radius 10px
+        cursor pointer
+        transition border-color 0.15s, background 0.15s
+
+        &:hover
+            border-color #ffffff2e
+
+        &.is-selected
+            border-color var(--tier-color)
+            background #ffffff0d
+
+        .name
+            font-size 13px
+            font-weight 700
+            overflow hidden
+            text-overflow ellipsis
+            white-space nowrap
+
+        .tier
+            display flex
+            align-items center
+            gap 5px
+            font-size 10px
+            color var(--muted)
+            white-space nowrap
+
+            .tier-icon
+                width 12px
+                height 12px
+                flex none
+
+        .balance
+            font-size 13px
+            font-weight 900
+            font-variant-numeric tabular-nums
+
+        .pick
+            width 12px
+            height 12px
+            border 1px solid var(--border)
+            border-radius 50%
+            transition background 0.15s, border-color 0.15s
+
+        &.is-selected .pick
+            background var(--tier-color)
+            border-color var(--tier-color)
+
+    .transfer-target
+        input
+            width 100%
+            padding 9px 12px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 10px
+            color var(--text)
+            font inherit
+            font-size 14px
+            font-weight 700
+            outline none
+            transition border-color 0.15s
+
+            &:focus
+                border-color var(--tier-color)
+
+    .transfer-hint
+        margin-top 5px
+        font-size 10px
+        color var(--muted)
+
+    .transfer-players
+        margin-top 8px
+
+    .transfer-amount
+        display flex
+        gap 8px
+
+        input
+            flex 1
+            min-width 0
+            padding 9px 12px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 10px
+            color var(--text)
+            font inherit
+            font-size 14px
+            font-weight 700
+            font-variant-numeric tabular-nums
+            outline none
+            transition border-color 0.15s
+
+            &:focus
+                border-color var(--tier-color)
+
+        button
+            padding 9px 20px
+            background var(--tier-color)
+            border none
+            border-radius 10px
+            color #0b0e13
+            font-size 13px
+            font-weight 900
+            letter-spacing 0.4px
+            transition opacity 0.15s, transform 0.15s
+
+            &:hover:not(:disabled)
+                transform translateY(-1px)
+
+            &:disabled
+                opacity 0.35
+                cursor not-allowed
+
+    .transfer-quick
+        display flex
+        gap 6px
+        margin-top 8px
+
+        button
+            flex 1
+            padding 6px 0
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 8px
+            color var(--text)
+            font-size 11px
+            font-weight 700
+            transition border-color 0.15s
+
+            &:hover
+                border-color var(--tier-color)
+
+    .transfer-status
+        min-height 16px
+        margin-top 2px
+        font-size 11px
+        color var(--muted)
+
+        &.is-error
+            color #ef5350
+
+        &.is-success
+            color #66bb6a
+
+        &.is-pending
+            color var(--tier-color)
+
+    .mint-section
+        margin-top 14px
+        padding-top 14px
+        border-top 1px solid var(--border)
+
+        .mint-target
+            width 100%
+            margin-bottom 8px
+            padding 8px 10px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 10px
+            color var(--text)
+            font inherit
+            font-size 12px
+            font-weight 700
+            outline none
+            transition border-color 0.15s
+
+            &:focus
+                border-color var(--tier-color)
+
+        .transfer-amount input
+            flex 1 1 auto
+            min-width 0
+
+            &::-webkit-outer-spin-button
+            &::-webkit-inner-spin-button
+                margin 0
+
+    .transfer-note
+        margin-top 10px
+        font-size 10px
+        color var(--muted)
+        letter-spacing 0.4px
+        text-align center
+
+    // ---- Online ----
+
+    .online-edit
+        display flex
+        gap 8px
+        margin-bottom 10px
+
+        input
+            flex 1
+            min-width 0
+            padding 8px 10px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 10px
+            color var(--text)
+            font inherit
+            font-size 12px
+            outline none
+            transition border-color 0.15s
+
+            &:focus
+                border-color var(--tier-color)
+
+            &.is-invalid
+                border-color #ef5350
+
+        button
+            padding 8px 14px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 10px
+            color var(--text)
+            font-size 12px
+            font-weight 700
+            transition background 0.15s, border-color 0.15s
+
+            &:hover
+                border-color var(--tier-color)
+
+    .online-head
+        display flex
+        justify-content space-between
+        align-items center
+        margin-bottom 10px
+
+        .count
+            font-size 11px
+            font-weight 700
+            letter-spacing 1px
+            text-transform uppercase
+            color var(--muted)
+
+        .mine
+            font-size 12px
+            font-weight 900
+            color var(--tier-color)
+
+    .online-list
+        display flex
+        flex-direction column
+        gap 4px
+
+    .online-row
+        display grid
+        grid-template-columns 26px 1fr auto auto
+        align-items center
+        gap 10px
+        padding 9px 12px
+        background var(--surface-2)
+        border 1px solid transparent
+        border-radius 10px
+
+        &.is-me
+            border-color var(--tier-color)
+            background #ffffff0d
+
+        .rank
+            font-size 12px
+            font-weight 900
+            color var(--muted)
+            text-align center
+
+        .name
+            font-size 13px
+            font-weight 700
+            overflow hidden
+            text-overflow ellipsis
+            white-space nowrap
+
+            .status
+                display inline-block
+                width 6px
+                height 6px
+                margin-right 6px
+                border-radius 50%
+                background #ffffff2e
+                vertical-align middle
+
+                &.is-online
+                    background #7cb342
+
+        .tier
+            display flex
+            align-items center
+            gap 5px
+            font-size 10px
+            color var(--muted)
+            white-space nowrap
+
+            .tier-icon
+                width 14px
+                height 14px
+                flex none
+
+        .value
+            font-size 13px
+            font-weight 900
+            font-variant-numeric tabular-nums
+
+        &.is-top .rank
+            font-size 13px
+            font-weight 900
+
+        &:nth-child(1) .rank
+            color #ffca28
+
+        &:nth-child(2) .rank
+            color #cfd8dc
+
+        &:nth-child(3) .rank
+            color #d08b5b
+
+    .online-empty
+        display flex
+        flex-direction column
+        gap 6px
+        align-items center
+        padding 28px 12px
+        text-align center
+        font-size 13px
+        font-weight 700
+
+        span
+            font-size 11px
+            font-weight 400
+            color var(--muted)
+            line-height 1.5
+
+        code
+            padding 1px 5px
+            border-radius 4px
+            background #ffffff12
+            font-size 11px
+
+    .online-note
+        margin-top 12px
+        font-size 10px
+        color var(--muted)
+        letter-spacing 0.4px
+        text-align center
+
+// ---- 动画 ----
+
+@keyframes points-float
+    0%
+        opacity 0
+        transform translate(-50%, 4px) scale(0.9)
+    15%
+        opacity 1
+        transform translate(-50%, 10px) scale(1)
+    100%
+        opacity 0
+        transform translate(-50%, 52px) scale(0.98)
+
+@keyframes points-levelup
+    0%
+        box-shadow 0 0 0 0 var(--tier-color)
+    35%
+        box-shadow 0 0 0 14px transparent
+    100%
+        box-shadow 0 0 0 0 transparent
+
+@media only screen and (max-width 520px)
+    .points-ui
+        top 12px
+        left 12px
+
+        .points-badge
+            padding 6px 10px 6px 6px
+
+        .points-ring
+            width 36px
+            height 36px
+
+        .points-meta .value
+            font-size 16px
+
+        .points-panel
+            max-height 80vh

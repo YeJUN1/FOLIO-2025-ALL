@@ -32,6 +32,8 @@ import { PhysicsWireframe } from './Physics/PhysicsWireframe.js'
 import { Zones } from './Zones.js'
 import { Territory } from './Territory.js'
 import { TerritoryFence } from './World/TerritoryFence.js'
+import { TerritoryDefense } from './World/TerritoryDefense.js'
+import { CommandBase } from './World/CommandBase.js'
 import { Overlay } from './Overlay.js'
 import { Tornado } from './Tornado.js'
 import { InteractivePoints } from './InteractivePoints.js'
@@ -52,12 +54,22 @@ import { Options } from './Options.js'
 import gsap from 'gsap'
 import { Map } from './Map.js'
 import { Train } from './World/Train.js'
+import { Points } from './Points.js'
 
 export class Game
 {
     static getInstance()
     {
         return Game.instance
+    }
+
+    /**
+     * 船是挂在 world 底下的（World 分步建造），但 Player / Map / Boats 各处习惯写成 game.boats。
+     * 统一走这个 getter，免得拿到 undefined。
+     */
+    get boats()
+    {
+        return this.world?.boats ?? null
     }
 
     constructor()
@@ -69,6 +81,31 @@ export class Game
         Game.instance = this
 
         this.init()
+    }
+
+    /**
+     * 把浮层置顶：后打开/后点击的永远先打开的上面（地图、积分面板共用一个计数器）
+     */
+    bringToFront(_element)
+    {
+        _element.style.zIndex = ++this.uiZ
+    }
+
+    /**
+     * 全屏浮层打开期间隐藏头顶昵称名牌（按来源计数，全部来源解除后才恢复）
+     */
+    blockNametags(_source)
+    {
+        this.nametagsBlockers.add(_source)
+        document.body.classList.add('hide-nametags')
+    }
+
+    unblockNametags(_source)
+    {
+        this.nametagsBlockers.delete(_source)
+
+        if(!this.nametagsBlockers.size)
+            document.body.classList.remove('hide-nametags')
     }
 
     async init()
@@ -93,6 +130,11 @@ export class Game
         this.notifications = new Notifications()
         this.rayCursor = new RayCursor()
         this.viewport = new Viewport(this.domElement)
+
+        // 浮层叠放计数（bringToFront）与名牌隐藏来源集合（blockNametags）
+        this.uiZ = 100
+        this.nametagsBlockers = new Set()
+
         this.modals = new Modals()
         this.menu = new Menu()
         this.rendering = new Rendering()
@@ -138,6 +180,8 @@ export class Game
                 [ 'foliageTexture',                        `foliage/foliageSDF.${compressedTextureExtension}${cb}`,                              compressedTextureFormat, (resource) => { resource.minFilter = THREE.NearestFilter; resource.magFilter = THREE.NearestFilter; resource.generateMipmaps = false; } ],
                 [ 'bushesReferences',                      `bushes/bushesReferences${compressedModelSuffix}.glb${cb}`,                           'gltf' ],
                 [ 'vehicle',                               `vehicle/revuelto${compressedModelSuffix}.glb${cb}`,                                  'gltf' ],
+                // 可驾驶的船（低模，未压缩）
+                [ 'boatModel',                             `boat/boat.glb${cb}`,                                                                 'gltf' ],
                 [ 'playgroundVisual',                      `playground/playgroundVisual${compressedModelSuffix}.glb${cb}`,                       'gltf' ],
                 [ 'playgroundPhysical',                    `playground/playgroundPhysical${compressedModelSuffix}.glb${cb}`,                     'gltf' ],
                 [ 'flowersReferencesModel',                `flowers/flowersReferences${compressedModelSuffix}.glb${cb}`,                         'gltf' ],
@@ -157,6 +201,7 @@ export class Game
                 [ 'cherryTreesReferencesModel',            `cherryTrees/cherryTreesReferences${compressedModelSuffix}.glb${cb}`,                 'gltf' ],
                 [ 'sceneryModel',                          `scenery/scenery${compressedModelSuffix}.glb${cb}`,                                   'gltf' ],
                 [ 'spidermanModel',                        `spiderman/spiderman${compressedModelSuffix}.glb${cb}`,                              'gltf' ],
+                [ 'dogModel',                              `dog/dog${compressedModelSuffix}.glb${cb}`,                                          'gltf' ],
                 [ 'areasModel',                            `areas/areas${compressedModelSuffix}.glb${cb}`,                                       'gltf' ],
                 [ 'poleLightsModel',                       `poleLights/poleLights${compressedModelSuffix}.glb${cb}`,                             'gltf' ],
                 [ 'whisperFlameTexture',                   `whispers/whisperFlame.${compressedTextureExtension}${cb}`,                           compressedTextureFormat, (resource) => { resource.minFilter = THREE.LinearFilter; resource.magFilter = THREE.LinearFilter; resource.generateMipmaps = false } ],
@@ -178,6 +223,8 @@ export class Game
                 [ 'timeMachineScreenFolioTexture',         `timeMachine/timeMachineScreenFolio.${compressedTextureExtension}${cb}`,              compressedTextureFormat, (resource) => { resource.minFilter = THREE.NearestFilter; resource.magFilter = THREE.NearestFilter; resource.generateMipmaps = false; resource.wrapS = THREE.ClampToEdgeWrapping; resource.wrapT = THREE.ClampToEdgeWrapping; resource.colorSpace = THREE.SRGBColorSpace; } ],
                 [ 'characterModel',                        `character/character${compressedModelSuffix}.glb${cb}`,                               'gltf' ],
                 [ 'pandoraFenceModel', `fences/bambooFence.glb${cb}`, 'gltf' ],
+                // 指挥基地：AI 对话终端（已用 simplify-model.js 减面压贴图，不走 -compressed 后缀）
+                [ 'commandBaseModel', `base/commandbase.glb${cb}`, 'gltf' ],
                
             ],
             (toLoad, total) =>
@@ -209,6 +256,11 @@ export class Game
         this.title = new Title()
         // this.monitoring = new Monitoring()
         this.world.step(1)
+        this.points = new Points()
+
+        // 指挥基地（AI 对话终端）：必须在 world.step(1) 之后——那时 floor / interactivePoints / materials 才都就绪
+        this.commandBase = new CommandBase()
+        this.territoryDefense = new TerritoryDefense()
         this.overlay = new Overlay()
 
         // Pre-render if quality high

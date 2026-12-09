@@ -10,6 +10,7 @@ import { alea } from 'seedrandom'
 import { InputFlag } from '../../InputFlag.js'
 import { Area } from './Area.js'
 import { timeToRaceString, timeToReadableString } from '../../utilities/time.js'
+import { I18n } from '../../I18n.js'
 
 export class CircuitArea extends Area
 {
@@ -1049,6 +1050,11 @@ export class CircuitArea extends Area
             this.resetTime.draw(null)
         }
 
+        this.resetTime.getMenuText = (formatedTime) =>
+        {
+            return formatedTime === '' ? I18n.t('circuit.nowSoon') : I18n.t('circuit.inTime', { time: formatedTime })
+        }
+
         const dayDuration = 24 * 60 * 60 * 1000
 
         this.resetTime.tryDraw = () =>
@@ -1065,7 +1071,7 @@ export class CircuitArea extends Area
                 this.resetTime.draw(this.resetTime.finalFormatedTime)
 
                 if(this.menu.instance.isOpen)
-                    this.menu.resetTimeElement.textContent = this.resetTime.finalFormatedTime
+                    this.menu.resetTimeElement.textContent = this.resetTime.getMenuText(formatedTime)
             }
 
             this.resetTime.lastTimeToReset = timeToReset
@@ -1238,8 +1244,8 @@ export class CircuitArea extends Area
         // Reset time
         this.menu.instance.events.on('open', () =>
         {
-            if(this.resetTime.finalFormatedTime)
-                this.menu.resetTimeElement.textContent = this.resetTime.finalFormatedTime
+            if(this.resetTime.lastTimeDrawn != null)
+                this.menu.resetTimeElement.textContent = this.resetTime.getMenuText(this.resetTime.lastTimeDrawn)
         })
     }
 
