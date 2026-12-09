@@ -86,10 +86,12 @@ export class ResourcesLoader
             }
 
             // Error
-            const error = (_file) =>
+            // 注意：three 的 loader 在失败时会把事件对象传给 onError，
+            // 不能复用外层参数，否则日志只会打印 undefined、丢失真实 URL
+            const error = (_url, _event) =>
             {
-                console.log(`Resources > Couldn't load file ${_file[1]}`)
-                reject(_file[1])
+                console.log(`Resources > Couldn't load file ${_url}`, _event)
+                reject(_url)
             }
 
             // Each file
@@ -115,7 +117,7 @@ export class ResourcesLoader
                             progress()
                         },
                         undefined,
-                        error
+                        event => error(_file[1], event)
                     )
                 }
             }

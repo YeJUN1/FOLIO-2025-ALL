@@ -32,7 +32,6 @@ import { PhysicsWireframe } from './Physics/PhysicsWireframe.js'
 import { Zones } from './Zones.js'
 import { Territory } from './Territory.js'
 import { TerritoryFence } from './World/TerritoryFence.js'
-import { TerritoryDefense } from './World/TerritoryDefense.js'
 import { CommandBase } from './World/CommandBase.js'
 import { Overlay } from './Overlay.js'
 import { Tornado } from './Tornado.js'
@@ -201,7 +200,8 @@ export class Game
                 [ 'cherryTreesReferencesModel',            `cherryTrees/cherryTreesReferences${compressedModelSuffix}.glb${cb}`,                 'gltf' ],
                 [ 'sceneryModel',                          `scenery/scenery${compressedModelSuffix}.glb${cb}`,                                   'gltf' ],
                 [ 'spidermanModel',                        `spiderman/spiderman${compressedModelSuffix}.glb${cb}`,                              'gltf' ],
-                [ 'dogModel',                              `dog/dog${compressedModelSuffix}.glb${cb}`,                                          'gltf' ],
+                // 柯基模型只有未压缩版本，不能带 -compressed 后缀，否则 dev/prod 都会 404
+                [ 'dogModel',                              `dog/dog.glb${cb}`,                                                                  'gltf' ],
                 [ 'areasModel',                            `areas/areas${compressedModelSuffix}.glb${cb}`,                                       'gltf' ],
                 [ 'poleLightsModel',                       `poleLights/poleLights${compressedModelSuffix}.glb${cb}`,                             'gltf' ],
                 [ 'whisperFlameTexture',                   `whispers/whisperFlame.${compressedTextureExtension}${cb}`,                           compressedTextureFormat, (resource) => { resource.minFilter = THREE.LinearFilter; resource.magFilter = THREE.LinearFilter; resource.generateMipmaps = false } ],
@@ -260,7 +260,6 @@ export class Game
 
         // 指挥基地（AI 对话终端）：必须在 world.step(1) 之后——那时 floor / interactivePoints / materials 才都就绪
         this.commandBase = new CommandBase()
-        this.territoryDefense = new TerritoryDefense()
         this.overlay = new Overlay()
 
         // Pre-render if quality high
