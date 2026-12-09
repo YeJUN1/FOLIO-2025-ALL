@@ -438,7 +438,9 @@ export class CookieArea extends Area
         // Message already received
         if(this.game.server.initData)
         {
-            this.counter.value = this.game.server.initData.cookiesCount
+            // 积分服务器首帧不含 cookiesCount，延迟构建区域时只同步有效字段
+            if(typeof this.game.server.initData.cookiesCount === 'number')
+                this.counter.value = this.game.server.initData.cookiesCount
         }
 
         // Server connect / disconnect

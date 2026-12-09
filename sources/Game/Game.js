@@ -115,6 +115,15 @@ export class Game
         this.canvasElement = this.domElement.querySelector('.js-canvas')
         document.documentElement.classList.add('is-started')
 
+        // 回访加速：生产构建注册 Service Worker；开发服务器不注册
+        if(import.meta.env.PROD && 'serviceWorker' in navigator)
+        {
+            window.addEventListener('load', () =>
+            {
+                navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {})
+            })
+        }
+
         // First batch for intro
         this.scene = new THREE.Scene()
         this.debug = new Debug()
@@ -172,6 +181,9 @@ export class Game
         this.explosions = new Explosions()
         this.world = new World()
 
+        // 轻量首屏：3D 首帧后淡出；物理引擎与高清模型继续在其后后台加载
+        this.ticker.wait(2, () => document.documentElement.classList.add('is-booted'))
+
         // Load and init RAPIER
         const rapierPromise = import('@dimforge/rapier3d')
 
@@ -180,7 +192,6 @@ export class Game
             [
                 [ 'foliageTexture',                        `foliage/foliageSDF.${compressedTextureExtension}${cb}`,                              compressedTextureFormat, (resource) => { resource.minFilter = THREE.NearestFilter; resource.magFilter = THREE.NearestFilter; resource.generateMipmaps = false; } ],
                 [ 'bushesReferences',                      `bushes/bushesReferences${compressedModelSuffix}.glb${cb}`,                           'gltf' ],
-                [ 'vehicle',                               `vehicle/revuelto${compressedModelSuffix}.glb${cb}`,                                  'gltf' ],
                 // 可驾驶的船（低模，未压缩）
                 [ 'boatModel',                             `boat/boat.glb${cb}`,                                                                 'gltf' ],
                 [ 'playgroundVisual',                      `playground/playgroundVisual${compressedModelSuffix}.glb${cb}`,                       'gltf' ],
@@ -203,7 +214,6 @@ export class Game
                 [ 'sceneryModel',                          `scenery/scenery${compressedModelSuffix}.glb${cb}`,                                   'gltf' ],
                 [ 'spidermanModel',                        `spiderman/spiderman${compressedModelSuffix}.glb${cb}`,                              'gltf' ],
                 [ 'dogModel',                              `dog/dog${compressedModelSuffix}.glb${cb}`,                                          'gltf' ],
-                [ 'areasModel',                            `areas/areas${compressedModelSuffix}.glb${cb}`,                                       'gltf' ],
                 [ 'poleLightsModel',                       `poleLights/poleLights${compressedModelSuffix}.glb${cb}`,                             'gltf' ],
                 [ 'whisperFlameTexture',                   `whispers/whisperFlame.${compressedTextureExtension}${cb}`,                           compressedTextureFormat, (resource) => { resource.minFilter = THREE.LinearFilter; resource.magFilter = THREE.LinearFilter; resource.generateMipmaps = false } ],
                 [ 'satanStarTexture',                      `areas/satanStar.${compressedTextureExtension}${cb}`,                                 compressedTextureFormat, (resource) => { resource.minFilter = THREE.LinearFilter; resource.magFilter = THREE.LinearFilter; resource.generateMipmaps = false } ],
@@ -257,6 +267,7 @@ export class Game
         this.title = new Title()
         // this.monitoring = new Monitoring()
         this.world.step(1)
+        this.world.loadDeferredResources()
         this.points = new Points()
 
         // 指挥基地（AI 对话终端）：必须在 world.step(1) 之后——那时 floor / interactivePoints / materials 才都就绪

@@ -48,8 +48,37 @@
 
         gtag('config', '%VITE_ANALYTICS_TAG%');
     </script>
+
+    <style>
+        /* 轻量首屏：在 JS/CSS 包下载完成前立即显示，3D 首帧后淡出 */
+        html, body { margin: 0; background: #05070d; }
+        .boot-splash { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 40%, #0d1424 0, #05070d 70%); color: #e8f4ff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; transition: opacity .5s ease, visibility .5s ease; }
+        .boot-splash__inner { display: flex; flex-direction: column; align-items: center; gap: 18px; transform: translateY(-6vh); }
+        .boot-splash__title { font-size: clamp(48px, 10vw, 96px); font-weight: 700; letter-spacing: .35em; padding-left: .35em; color: #f4f8ff; text-shadow: 0 0 28px rgba(232, 142, 255, .45); }
+        .boot-splash__bar { width: min(240px, 52vw); height: 2px; background: rgba(232, 244, 255, .14); overflow: hidden; }
+        .boot-splash__bar span { display: block; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, #e88eff, transparent); animation: boot-slide 1.25s ease-in-out infinite; }
+        .boot-splash__note { font-size: 12px; letter-spacing: .28em; color: rgba(232, 244, 255, .55); }
+        html.is-booted .boot-splash { opacity: 0; visibility: hidden; }
+        @keyframes boot-slide { 0% { transform: translateX(-120%); } 100% { transform: translateX(320%); } }
+        @media (prefers-reduced-motion: reduce) { .boot-splash__bar span { animation: none; width: 100%; opacity: .5; } }
+    </style>
 </head>
 <body>
+
+    <div class="boot-splash" role="status" aria-live="polite">
+        <div class="boot-splash__inner">
+            <div class="boot-splash__title">FOLIO</div>
+            <div class="boot-splash__bar"><span></span></div>
+            <div class="boot-splash__note">正在载入 3D 世界</div>
+        </div>
+    </div>
+    <script>
+        setTimeout(function () {
+            var note = document.querySelector('.boot-splash__note')
+            if (note && !document.documentElement.classList.contains('is-booted'))
+                note.textContent = '网络较慢，仍在加载…'
+        }, 20000)
+    </script>
 
     <!-- Account: 注册 / 登录（没登录之前不给操作权，背后就是游戏实景） -->
     <div class="js-account account">
