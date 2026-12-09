@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#04060c" />
+    <style>
+      html {
+        background: #04060c;
+      }
+    </style>
+    <title>NEON ARCADE · 游戏大厅</title>
+    <meta name="description" content="一个主账号，进入所有游戏。选择你的战场。" />
+    <link rel="stylesheet" href="/styles.css?v=20261206i" />
+    <script>
+      window.__portalGames = fetch('/portal-api/games', { credentials: 'same-origin' })
+        .then(function (response) {
+          return response.ok ? response.json() : null;
+        })
+        .catch(function () {
+          return null;
+        });
+    </script>
+    <link rel="dns-prefetch" href="//zero.47-106-198-49.sslip.io" />
+    <link rel="preconnect" href="https://zero.47-106-198-49.sslip.io" crossorigin />
+    <link rel="modulepreload" href="/app.js?v=20261206i" />
+    <link rel="modulepreload" href="/preload.js" />
+  </head>
+  <body>
+    <div class="backdrop" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="NEON ARCADE 游戏大厅">
+        <span class="brand-mark">N</span>
+        <span class="brand-copy">
+          <strong>NEON ARCADE</strong>
+          <small>统一游戏大厅</small>
+        </span>
+      </a>
+      <nav class="site-nav" aria-label="栏目">
+        <a class="active" href="/" aria-current="page">游戏</a>
+        <a class="nav-tools" href="/tools/">工具<span class="nav-badge">2</span></a>
+      </nav>
+      <nav class="userbar" id="userbar" aria-label="账号">
+        <span class="userbar-loading">正在连接主账号...</span>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="pulse"></span> UNIFIED ARCADE ACCOUNT</p>
+          <h1>一个账号<br /><span>进入所有战场</span></h1>
+          <p class="hero-text">
+            主账号可选：登录后自动创建每款游戏的统一档案，支持主账号的游戏会自动登录；不登录也能直接进入游戏。
+          </p>
+          <div class="hero-actions" id="heroActions">
+            <button class="btn btn-primary" type="button" data-open-auth="login">主账号登录</button>
+            <button class="btn btn-ghost" type="button" data-open-auth="register">创建账号</button>
+          </div>
+          <div class="hero-stats">
+            <div><strong id="statGames">4</strong><span>款游戏</span></div>
+            <div class="stat-live"><strong id="statOnline">—</strong><span>在线玩家</span></div>
+            <div><strong>1</strong><span>个主账号</span></div>
+            <div><strong id="statProfiles">0</strong><span>游戏档案</span></div>
+          </div>
+        </div>
+        <div class="hero-panel" aria-hidden="true">
+          <div class="hero-panel-head">
+            <span>ACCOUNT LINK</span>
+            <span class="status-dot">ONLINE</span>
+          </div>
+          <div class="hero-node">
+            <span class="hero-node-mark">ID</span>
+            <div>
+              <strong>主账号</strong>
+              <small id="heroAccountLabel">等待接入</small>
+            </div>
+          </div>
+          <div class="hero-lines">
+            <span></span><span></span><span></span>
+          </div>
+          <div class="hero-node hero-node-small">
+            <span class="hero-node-mark">GP</span>
+            <div>
+              <strong>游戏档案</strong>
+              <small id="heroProfileLabel">登录后自动创建</small>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="hall" id="hall" aria-labelledby="hallTitle">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">GAME SELECT</p>
+            <h2 id="hallTitle">选择你的游戏</h2>
+          </div>
+          <span class="section-count" id="hallStatus">正在载入...</span>
+        </div>
+        <div class="game-grid" id="gameGrid" aria-busy="true">
+          <div class="game-skeleton" aria-hidden="true"><div class="sk-art"></div><div class="sk-bar"></div><div class="sk-bar short"></div></div>
+          <div class="game-skeleton" aria-hidden="true"><div class="sk-art"></div><div class="sk-bar"></div><div class="sk-bar short"></div></div>
+          <div class="game-skeleton" aria-hidden="true"><div class="sk-art"></div><div class="sk-bar"></div><div class="sk-bar short"></div></div>
+          <div class="game-skeleton" aria-hidden="true"><div class="sk-art"></div><div class="sk-bar"></div><div class="sk-bar short"></div></div>
+        </div>
+      </section>
+
+      <section class="tools tools-home" aria-labelledby="toolsHomeTitle">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">UTILITY SELECT</p>
+            <h2 id="toolsHomeTitle">生活工具</h2>
+          </div>
+          <a class="section-link" href="/tools/">全部工具 <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="tool-grid">
+          <a class="tool-card tool-tile" href="/apkstart/">
+            <div class="tool-visual">
+              <span class="tool-state">DESKTOP</span>
+              <img
+                class="tool-logo"
+                src="/apkstart/assets/logo.webp"
+                width="56"
+                height="56"
+                alt="ApkStart Logo"
+              />
+              <span class="tool-watermark" aria-hidden="true">A</span>
+            </div>
+            <div class="tool-copy">
+              <span class="tool-kicker">WINDOWS · ANDROID RUNNER</span>
+              <h3>ApkStart <small>安卓应用运行器</small></h3>
+              <p>双击 APK 即安装，生成独立桌面图标，支持文件互通与自动更新。</p>
+              <div class="tool-tags">
+                <span>桌面软件</span>
+                <span>免费开源</span>
+              </div>
+            </div>
+            <div class="tool-foot">
+              <span class="tool-index">TOOL 01 / DESKTOP</span>
+              <span class="tool-cta">查看 <span aria-hidden="true">→</span></span>
+            </div>
+          </a>
+
+          <a class="tool-card tool-tile" style="--accent: #ff7a45" href="/cameras/">
+            <div class="tool-visual">
+              <span class="tool-state">ONLINE</span>
+              <span class="tool-flag">NEW</span>
+              <img
+                class="tool-logo"
+                src="/tools/assets/camera-logo.svg"
+                width="56"
+                height="56"
+                alt="镜界 Logo"
+              />
+              <span class="tool-watermark" aria-hidden="true">镜</span>
+            </div>
+            <div class="tool-copy">
+              <span class="tool-kicker">WEB · CAMERA DATABASE</span>
+              <h3>镜界 <small>相机参数与价格查询</small></h3>
+              <p>1,200+ 款机型，参数、参考价与电商报价实时查询。</p>
+              <div class="tool-tags">
+                <span>在线工具</span>
+                <span>1200 款机型</span>
+              </div>
+            </div>
+            <div class="tool-foot">
+              <span class="tool-index">TOOL 02 / WEB</span>
+              <span class="tool-cta">打开 <span aria-hidden="true">→</span></span>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <section class="account" id="accountPanel" aria-labelledby="accountTitle">
+        <div class="account-copy">
+          <p class="eyebrow">MAIN ACCOUNT</p>
+          <h2 id="accountTitle">主账号中心</h2>
+          <p id="accountDescription">
+            主账号用于登录大厅、选择游戏并建立统一游戏档案。支持主账号的游戏会识别身份并自动登录；其余游戏无需登录即可直接游玩。
+          </p>
+        </div>
+        <div class="account-card" id="accountCard">
+          <span class="account-state" id="accountState">未登录</span>
+          <strong id="accountName">游客</strong>
+          <dl>
+            <div><dt>主账号 ID</dt><dd id="accountId">—</dd></div>
+            <div><dt>游戏档案</dt><dd id="accountProfiles">0 / 4</dd></div>
+            <div><dt>登录状态</dt><dd id="accountSession">仅浏览</dd></div>
+          </dl>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>NEON ARCADE // UNIFIED HALL</span>
+      <span><a href="/tools/">生活工具</a> · 游戏与工具资源独立运行</span>
+    </footer>
+
+    <div class="modal" id="authModal" hidden>
+      <div class="modal-backdrop" data-close-auth></div>
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+        <button class="modal-close" type="button" aria-label="关闭" data-close-auth>×</button>
+        <p class="eyebrow">ACCESS TERMINAL</p>
+        <h2 id="authTitle">接入主账号</h2>
+        <p class="modal-text" id="authLead">登录后即可进入游戏大厅，并自动创建对应游戏档案。</p>
+        <div class="tabs" role="tablist">
+          <button class="tab active" type="button" role="tab" data-auth-mode="login">登录</button>
+          <button class="tab" type="button" role="tab" data-auth-mode="register">注册</button>
+        </div>
+        <form id="authForm" novalidate>
+          <label>
+            <span>用户名</span>
+            <input id="authUsername" name="username" autocomplete="username" maxlength="24" required />
+          </label>
+          <label>
+            <span>密码</span>
+            <input
+              id="authPassword"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              maxlength="100"
+              required
+            />
+          </label>
+          <p class="form-error" id="authError" hidden></p>
+          <button class="btn btn-primary btn-block" id="authSubmit" type="submit">登录</button>
+        </form>
+        <p class="modal-hint">主账号仅用于大厅身份与游戏档案，不会读取游戏内聊天内容。</p>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" hidden></div>
+
+    <noscript>需要启用 JavaScript 才能使用游戏大厅。</noscript>
+    <script type="module" src="/app.js?v=20261206i"></script>
+  </body>
+</html>

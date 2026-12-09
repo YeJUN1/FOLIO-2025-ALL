@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "node scripts/dev-all.js",
     "dev:game": "vite --mode development",
-    "build": "vite build --mode production && node scripts/precompress.js",
-    "build:prod": "VITE_SERVER_URL= VITE_PLAYER_SPAWN= vite build --mode production && node scripts/precompress.js",
+    "build": "vite build --mode production && node scripts/preload-critical.mjs dist && node scripts/precompress.js",
+    "build:prod": "VITE_SERVER_URL= VITE_PLAYER_SPAWN= vite build --mode production && node scripts/preload-critical.mjs dist && node scripts/precompress.js",
     "preview": "vite preview",
     "multiplayer": "node multiplayer/server.js",
     "compress": "node scripts/compress.js static/",
