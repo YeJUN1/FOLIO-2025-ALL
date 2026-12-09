@@ -14,6 +14,12 @@ export class Reveal
         // 登录门禁是否已经放开；放开后不应该再停在「CLICK TO START」等按键
         this.accountReady = false
         this.resumeIntro = null
+
+        // 第 1 步的兜底定时器：动画 onComplete 迟到时也能进游戏
+        this.stepTimeout = null
+
+        // 登录后的进场预算：到点无论开场动画走到哪，都直接进世界
+        this.entryTimer = null
         const respawn = this.game.respawns.getDefault()
         this.position = respawn.position.clone()
         this.position2Uniform = uniform(vec2(this.position.x, this.position.z))
@@ -73,6 +79,8 @@ export class Reveal
      * 两种情况都要兜住：
      * - 开场还没走到等待点击：置位 accountReady，等 updateStep(0) 时直接跳过按键等待
      * - 开场已经停在「CLICK TO START」：拿保存下来的 resumeIntro 立即继续
+     *
+     * 登录后不再等开场动画：世界一就绪立刻进游戏（最多再等 200ms 轮询一次）。
      */
     startFromAccount()
     {
@@ -82,10 +90,47 @@ export class Reveal
 
         if(resume)
             resume()
+
+        const enter = () =>
+        {
+            if(this.step >= 2)
+                return
+
+            // 资源还没加载完、世界还没建好：等它建好（这时硬进会缺角色和物理）
+            if(this.step < 0)
+            {
+                this.entryTimer = setTimeout(enter, 200)
+                return
+            }
+
+            this.enterGame()
+        }
+
+        clearTimeout(this.entryTimer)
+        enter()
+    }
+
+    /**
+     * 跳过剩余的揭示动画，直接进入游戏。
+     * 第 1 步负责音频、操作过滤器和镜头交给玩家，所以没走过就先补上。
+     */
+    enterGame()
+    {
+        if(this.step < 0 || this.step >= 2)
+            return
+
+        if(this.step < 1)
+            this.updateStep(1)
+
+        this.updateStep(2)
     }
 
     updateStep(step)
     {
+        // 同一步骤重复触发会重复销毁开场元素（登录门禁与动画回调可能撞在一起）
+        if(step > 0 && this.step >= step)
+            return
+
         const speedMultiplier = location.hash.match(/skip/i) ? 4 : 1
 
         // Step 0
@@ -94,6 +139,10 @@ export class Reveal
             // Intro loader => Hide circle
             this.game.world.intro.circle.hide(() =>
             {
+                // 已经靠进场预算直接进游戏了：这段开场动画整体作废
+                if(this.step >= 1)
+                    return
+
                 // Grid
                 this.game.world.grid.show()
 
@@ -195,7 +244,16 @@ export class Reveal
         else if(step === 1)
         {
             // Audio
-            this.game.audio.init()
+            // 某些浏览器（尤其 Safari 的自动播放策略）可能拒绝创建音频上下文，
+            // 不能因为声音起不来就把整段进场卡死
+            try
+            {
+                this.game.audio.init()
+            }
+            catch(error)
+            {
+                console.warn('audio init failed', error)
+            }
             this.sound.play()
 
             // Reveal
@@ -223,6 +281,14 @@ export class Reveal
             // View
             this.game.view.focusPoint.isTracking = true
             this.game.view.focusPoint.magnet.active = false
+
+            // 低帧率兜底：动画 onComplete 在极慢的机器上可能迟到很久，
+            // 用真实时间保证最多 6 秒一定进入游戏（updateStep 内部有幂等保护）
+            clearTimeout(this.stepTimeout)
+            this.stepTimeout = setTimeout(() =>
+            {
+                this.updateStep(2)
+            }, 6000)
 
             // View
             gsap.to(
@@ -256,9 +322,21 @@ export class Reveal
         }
         else if(step === 2)
         {
+            clearTimeout(this.stepTimeout)
+            clearTimeout(this.entryTimer)
+
             this.game.interactivePoints.recover()
-            
-            this.game.world.step(2)
+
+            // 这一步里任何模块出错（比如 whisper 数据异常）都不该把玩家永远留在紫色网格上
+            try
+            {
+                this.game.world.step(2)
+            }
+            catch(error)
+            {
+                console.error('world step 2 failed', error)
+            }
+
             this.game.world.grid.destroy()
             this.game.world.intro.destroy()
             this.game.world.intro = null
