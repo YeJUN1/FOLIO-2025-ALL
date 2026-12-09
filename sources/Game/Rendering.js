@@ -120,6 +120,8 @@ export class Rendering
             canvas: this.game.canvasElement,
             powerPreference: 'high-performance',
             forceWebGL: true,
+            // 说明：本机实测 WebGPU 路径虽无主线程 shader 卡顿，但管线创建会拖慢呈现，
+            // 进入时间从 7.8s 恶化到 13–25s，故暂时继续强制 WebGL
             // 高画质靠 1.5x 超采样抗锯齿，关闭 4x MSAA 以省带宽；低画质没有超采样，保留 MSAA
             antialias: this.game.quality.level !== 0
         })

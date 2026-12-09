@@ -10,17 +10,12 @@ export class Grass
     {
         this.game = Game.getInstance()
 
-        // 草叶间距固定，近景密度与叶片尺寸保持不变；
-        // 循环平铺范围只覆盖相机周围 1.3 × 视距半径，超出部分由距离淡出处理。
-        // 草叶颜色本就取自地形色（colorNode 是 terrain.colorNode），
-        // 缩小覆盖范围没有可见差异，但顶点数按面积平方下降：
-        // 覆盖半径 30.8 m → 20.0 m 后，草叶从 78,400 片降到约 3.3 万片（-58%）。
+        // 草叶间距固定，近景密度与叶片尺寸保持不变。
+        // 覆盖范围恢复为完整视距（30.8 m / 78,400 片）：此前缩到 16.9 m 并做距离淡出，
+        // 导致镜头前 17 m 以外的草地整体消失，观感上像「草都不见了」。
         this.cellSize = 0.22
-        // 覆盖半径 = 视野半径 × 比例。草叶间距固定，缩小半径按面积平方减少草叶数，
-        // 是当前唯一能真正降低草地填充率的手段（叶片尺寸不变）。
-        // 0.55 → 约 16.9 m 覆盖、23,716 片（原 0.65 → 20 m / 33,124 片）。
-        // 草色取自地形色，远处地面与草同色，边界不明显。
-        this.coverageRatio = 0.55
+        // 覆盖半径 = 视野半径 × 比例；1.0 即恢复原始覆盖范围。
+        this.coverageRatio = 1.0
 
         const coverageRadius = this.game.view.optimalArea.radius * this.coverageRatio
         this.size = coverageRadius * 2
@@ -47,7 +42,8 @@ export class Grass
             this.fragmentSize = this.size / this.subdivisions
 
             this.sizeUniform.value = this.size
-            this.fadeStart.value = this.size * 0.5 * 0.55
+            // 只在循环边界最后 5% 处淡出，避免草地整片消失
+            this.fadeStart.value = this.size * 0.5
             this.fadeEnd.value = this.size * 0.5 * 1.05
 
             this.geometry.dispose()
@@ -115,11 +111,8 @@ export class Grass
         this.bladeHeightRandomness = uniform(0.6)
         this.sizeUniform = uniform(this.size)
 
-        // 距离淡出：草叶的颜色直接取自地形色（colorNode 是 terrain.colorNode），
-        // 远处草叶在屏幕上不足一个像素，却仍要跑顶点着色与光栅化。
-        // 把超出 fadeStart 的草叶按距离平滑缩到 0 面积，远处画面与纯地形色一致，
-        // 但省掉这部分亚像素图元的填充开销。半径 = size * 0.5（循环平铺边长的一半）
-        this.fadeStart = uniform(this.size * 0.5 * 0.55)
+        // 距离淡出：仅在循环平铺的最外圈 5% 收缩，正常情况下等同于无淡出
+        this.fadeStart = uniform(this.size * 0.5)
         this.fadeEnd = uniform(this.size * 0.5 * 1.05)
 
         const bladeShape = uniformArray([

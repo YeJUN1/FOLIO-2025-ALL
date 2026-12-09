@@ -89,6 +89,15 @@ export class Game
         this.canvasElement = this.domElement.querySelector('.js-canvas')
         document.documentElement.classList.add('is-started')
 
+        // 回访加速：生产构建注册 Service Worker；开发服务器不注册
+        if(import.meta.env.PROD && 'serviceWorker' in navigator)
+        {
+            window.addEventListener('load', () =>
+            {
+                navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {})
+            })
+        }
+
         // First batch for intro
         this.scene = new THREE.Scene()
         this.debug = createInactiveDebug()

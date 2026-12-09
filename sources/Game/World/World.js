@@ -88,6 +88,7 @@ export class World
             // 场景区域模型（约 639KB）改为进入后渐进加载，先保留空对象
             this.areas = {}
             this.areasLoaded = false
+            this.areasBuilding = false
             // 蜘蛛侠雕像 547 KB，资源在进入动画期间才加载，见 Game.loadSpiderman()
             this.spiderman = null
             this.pandoraFence = new PandoraFence()
@@ -125,10 +126,30 @@ export class World
             if(this.visualVehicle && this.visualVehicle.__progressiveStub)
                 this.visualVehicle = new VisualVehicle(resources.vehicle.scene)
 
-            if(!this.areasLoaded)
+            if(!this.areasLoaded && !this.areasBuilding)
             {
                 this.areas = new Areas()
-                this.areasLoaded = true
+                this.areasBuilding = true
+
+                // 每帧用约 8ms 预算分批构建区域，避免 13 个区域一次性同步构建卡住主线程
+                const buildAreas = () =>
+                {
+                    const start = performance.now()
+                    let hasMore = true
+
+                    while(hasMore && performance.now() - start < 8)
+                        hasMore = this.areas.buildNext()
+
+                    if(hasMore)
+                        requestAnimationFrame(buildAreas)
+                    else
+                    {
+                        this.areasBuilding = false
+                        this.areasLoaded = true
+                    }
+                }
+
+                requestAnimationFrame(buildAreas)
             }
 
             this.deferredLoading = false
