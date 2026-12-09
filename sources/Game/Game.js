@@ -154,7 +154,8 @@ export class Game
 
         ])
         this.options = new Options()
-        this.respawns = new Respawns(import.meta.env.VITE_PLAYER_SPAWN || 'landing')
+        // 未配置出生点时落在叶老师的地盘（无导弹区）；territory.json 的 spawn 也把 landing 覆盖到同一片地
+        this.respawns = new Respawns(import.meta.env.VITE_PLAYER_SPAWN || 'territoryYeJun')
         this.view = new View()
         this.rendering.setPostprocessing()
         this.rendering.start()

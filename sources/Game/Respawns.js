@@ -51,10 +51,12 @@ export class Respawns
             rotation: 0,
         })
 
-        // 叶俊（叶老师）地盘中心出生点（x∈[-42,10], z∈[-8,22]）
+        // 叶俊（叶老师）地盘出生点（x∈[-42,10], z∈[-8,22]，无导弹区）
+        // 不取几何中心 (-16, 7)：那里落在陈艾琳旧木栏（x ≤ -12，四周闭合无门）圈内，出生会被关住；
+        // 改到她栏外东侧的主直道路面（离栏 3m、离路东缘 2.5m，平地 y=0），落地就能开走
         this.items.set('territoryYeJun', {
             name: 'territoryYeJun',
-            position: new THREE.Vector3(-16, 4, 7),
+            position: new THREE.Vector3(-9, 4, 8),
             rotation: 0,
         })
     }

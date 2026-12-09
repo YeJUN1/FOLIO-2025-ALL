@@ -193,6 +193,11 @@ export class Territory
 
         this.spawn = item
 
+        // 只有被覆盖的点就是真正默认出生点时才搬开场特效；否则（如本地 VITE_PLAYER_SPAWN=test）
+        // intro/reveal 已经按那个点建好，不该被 landing 的覆盖带跑
+        if(this.game.respawns?.getDefault() !== item)
+            return
+
         // 开场圆环/标签在 World 构造时就按老出生点定死了（比本方法早），这里同步把它搬过来
         this.game.world?.intro?.recenter(item.position)
 

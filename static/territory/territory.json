@@ -14,7 +14,7 @@
         "2026-10-25 门开在南边 z=28.7、中心 x=55、宽 6 米：跟唐一琳 PandoraFence.js 的 gate { x: 55, width: 6 }（在他北边 z=27.4 那条边上）同一横坐标，两家门隔 1.3 米对口，从他的门出来直接进我的门（他那排 z=27.4 的 object 碰撞箱是他自己的竹子围栏，两家是前后两道墙）。",
         "defense: 导弹防御。enabled 总开关；countdown 进入后几秒被炸；skyHeight 起落高度(米)；missileScale 导弹缩放；respawnDelay 炸后多久送回出生点(秒)。",
         "导弹判定只看 rect 内与否（TerritoryDefense.update），与碰撞无关：所以从门里开进来一样会被锁定。",
-        "spawn: 出生点覆盖。把 glb 里写死的命名 respawn 点（默认 landing，原在 39.53, 37.83）挪到这里的 x/z（y 固定从 4 米落下；rotation 可选，缺省保留原朝向）。2026-10-28 从地图截图标定移到 46.7, 68.6（偏北的草沙处）。标定方法：以 landing 黄 pin 为锚 + 世界网格线（每 10 米）匹配滤波（X 尺度 13.45、Y 尺度 13.75 px/米）；x 约 ±1 米、z 约 ±3 米误差，不合适直接改这两个数即可。"
+        "spawn: 出生点覆盖。把 glb 里写死的命名 respawn 点（默认 landing，原在 39.53, 37.83）挪到这里的 x/z（y 固定从 4 米落下；rotation 可选，缺省保留原朝向）。2026-10-28 曾从地图截图标定移到 46.7, 68.6，但那里落在须翊恒地盘（导弹防守 rect）内，进入即被炸、炸完送回去又炸；2026-12-02 移到叶老师的地盘东侧 (-9, 8)：无导弹区，且避开了陈艾琳旧木栏（x ≤ -12，四周闭合无门，落在栏内会被关住）。标定方法：以地图 landing 黄 pin 为锚 + 世界网格线（每 10 米）匹配滤波；x 约 ±1 米、z 约 ±3 米误差，不合适直接改这两个数即可。"
     ],
     "rect": { "minX": -13.5, "maxX": 95.1, "minZ": 28.7, "maxZ": 94.4 },
     "territories": [
@@ -28,7 +28,7 @@
     "colliders": true,
     "wall": { "height": 1.5, "thickness": 1, "depth": 3 },
     "gates": { "auto": "midpoints", "width": 6, "override": { "south": { "x": 55 } } },
-    "spawn": { "name": "landing", "x": 46.7, "z": 68.6 },
+    "spawn": { "name": "landing", "x": -9, "z": 8 },
     "defense": {
         "enabled": true,
         "countdown": 3,
