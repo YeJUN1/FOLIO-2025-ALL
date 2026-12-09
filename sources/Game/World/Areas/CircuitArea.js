@@ -1499,9 +1499,15 @@ export class CircuitArea extends Area
         // Message already received
         if(this.game.server.initData)
         {
-            this.resetTime.activate(this.game.server.initData.circuitResetTime)
-            this.leaderboard.update(this.game.server.initData.circuitLeaderboard)
-            this.menu.updateLeaderboard(this.game.server.initData.circuitLeaderboard)
+            // 积分服务器首帧不含赛道数据，延迟构建区域时只同步存在的字段
+            if(this.game.server.initData.circuitResetTime)
+                this.resetTime.activate(this.game.server.initData.circuitResetTime)
+
+            if(Array.isArray(this.game.server.initData.circuitLeaderboard))
+            {
+                this.leaderboard.update(this.game.server.initData.circuitLeaderboard)
+                this.menu.updateLeaderboard(this.game.server.initData.circuitLeaderboard)
+            }
         }
     }
 
