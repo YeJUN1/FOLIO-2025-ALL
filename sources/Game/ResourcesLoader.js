@@ -11,6 +11,14 @@ export class ResourcesLoader
         this.game = Game.getInstance()
         this.loaders = new Map()
         this.cache = new Map()
+
+        // 同时下载上限：浏览器对同一域名只开 6 条 HTTP/1.1 连接。世界资源一上来就
+        // 全量并发，会把 6 条全占满，登录 / 存档 / ping 这些小请求只能排在大文件后面，
+        // 点「登录」能等上好几秒（服务器出网带宽低时尤其明显）。
+        // 固定留 2 条空闲给接口请求；总下载时间基本不变（瓶颈是带宽，不是并发数）。
+        this.maxConcurrentLoads = 4
+        this.activeLoads = 0
+        this.pendingLoads = []
     }
 
     getLoader(_type)
@@ -108,17 +116,52 @@ export class ResourcesLoader
                 else
                 {
                     const loader = this.getLoader(_file[2])
-                    loader.load(
-                        _file[1],
-                        resource => {
-                            save(_file, resource)
-                            progress()
-                        },
-                        undefined,
-                        error
-                    )
+
+                    this.pendingLoads.push(() =>
+                    {
+                        loader.load(
+                            _file[1],
+                            resource => {
+                                save(_file, resource)
+                                this.releaseLoad()
+                                progress()
+                            },
+                            undefined,
+                            () => {
+                                this.releaseLoad()
+                                error(_file)
+                            }
+                        )
+                    })
+
+                    this.pumpLoads()
                 }
             }
         })
+    }
+
+    pumpLoads()
+    {
+        while(this.activeLoads < this.maxConcurrentLoads && this.pendingLoads.length)
+        {
+            const start = this.pendingLoads.shift()
+            this.activeLoads++
+
+            try
+            {
+                start()
+            }
+            catch(error)
+            {
+                this.activeLoads--
+                console.log(`Resources > Couldn't start load: ${error}`)
+            }
+        }
+    }
+
+    releaseLoad()
+    {
+        this.activeLoads--
+        this.pumpLoads()
     }
 }
