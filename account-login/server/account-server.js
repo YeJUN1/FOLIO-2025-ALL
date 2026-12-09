@@ -39,6 +39,8 @@ import { fileURLToPath } from 'node:url'
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000
+// 部署在反向代理后面时用 HOST=127.0.0.1 只监听本机，别把账号接口直接暴露到公网
+const HOST = process.env.HOST || '0.0.0.0'
 
 // 账号服务是「纯 Node 内置、零依赖」，所以这里手写一个极简 .env 读取：
 // 只在没设过时，把项目根 .env 里的键灌进 process.env。服务端要用的都有：
@@ -1338,7 +1340,7 @@ else
     console.log('⚠️  没找到 certs/ 证书，退回 HTTP')
 }
 
-server.listen(PORT, () =>
+server.listen(PORT, HOST, () =>
 {
-    console.log(`🚀 账户服务已启动：http://localhost:${PORT}（接口都在 /api/ 下）`)
+    console.log(`🚀 账户服务已启动：http://${HOST}:${PORT}（接口都在 /api/ 下）`)
 })
