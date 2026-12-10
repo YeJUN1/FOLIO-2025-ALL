@@ -18,6 +18,7 @@
 //   POST /api/register  { username, password }            -> { ok, token, user, progress }
 //   POST /api/login     { username, password }            -> { ok, token, user, progress }
 //   GET  /api/me         Header: Authorization: Bearer t  -> { ok, user, progress }
+//   POST /api/profile/name  { nickname }                -> { ok, user }（登录后可改显示昵称）
 //   GET  /api/ping                                       -> { ok, service }（登录界面的状态灯用）
 //   POST /api/progress   Header: Bearer + { progress }    -> { ok }
 // 积分（账号就是积分账户，仅登录后可用）：
@@ -352,6 +353,18 @@ function cleanUsername(value)
         return null
 
     return /^[\u4e00-\u9fa5A-Za-z0-9_-]+$/.test(username) ? username : null
+}
+
+// 显示昵称：登录后可以随时改，只做最基本的限制（1~16 个字符、去掉控制字符）。
+// 昵称只用于显示，不参与登录，所以允许空格和其他符号，跟用户名那套规矩无关。
+function cleanNickname(value)
+{
+    const nickname = String(value || '').replace(/[\u0000-\u001f\u007f]/g, '').trim()
+
+    if(!nickname)
+        return null
+
+    return [ ...nickname ].length <= 16 ? nickname : null
 }
 
 // 数据库里查重、登录时用的是小写归一化后的那份，这样 Alice 和 alice 算同一个号，
@@ -766,6 +779,33 @@ async function apiMe(request, response)
         return sendJson(response, 401, { error: 'auth' })
 
     sendJson(response, 200, { ok: true, user: account, progress: readProgress(account.username) })
+}
+
+// POST /api/profile/name：改显示昵称。登录用户名不变，只换别人看到的名字。
+async function apiUpdateName(request, response)
+{
+    if(!db)
+        return sendJson(response, 503, { error: 'server' })
+
+    const account = getAccountFromRequest(request)
+
+    if(!account)
+        return sendJson(response, 401, { error: 'auth' })
+
+    const body = await readJsonBody(request)
+    const nickname = cleanNickname(body && body.nickname)
+
+    if(!nickname)
+        return sendJson(response, 400, { error: 'nickname' })
+
+    db.prepare('UPDATE users SET display = ? WHERE username = ?').run(nickname, account.username)
+
+    console.log(`✏️ 改昵称：${account.nickname} → ${nickname}（${account.username}）`)
+
+    sendJson(response, 200, {
+        ok: true,
+        user: { username: account.username, nickname, role: account.role }
+    })
 }
 
 async function apiSaveProgress(request, response)
@@ -1257,6 +1297,9 @@ function handleRequest(request, response)
 
     if(request.method === 'GET' && pathname === '/api/me')
         return route(apiMe)(request, response)
+
+    if(request.method === 'POST' && pathname === '/api/profile/name')
+        return route(apiUpdateName)(request, response)
 
     // 积分：账号就是积分账户，余额与流水都存在这个库里
     if(request.method === 'GET' && pathname === '/api/points')
