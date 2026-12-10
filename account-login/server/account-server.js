@@ -26,6 +26,15 @@
 //   POST /api/points/transfer            { to, amount }  -> { ok, amount, balance, peer }
 //   POST /api/points/mint                { to?, amount } -> { ok, amount, balance, target }（仅管理员）
 //   GET  /api/accounts?q=                Header: Bearer  -> { ok, accounts }（仅管理员）
+// 造车厂（P1：报价 / 下单 / 工时 / 提车）：
+//   POST /api/cars/quote                 { config }    -> { ok, quote, balance }
+//   POST /api/cars/orders                { quote_id }  -> { ok, order, balance }
+//   GET  /api/cars/orders                Header: Bearer -> { ok, now, orders }
+//   POST /api/cars/orders/:id/cancel                    -> { ok, refund, order, balance }
+//   POST /api/cars/orders/:id/deliver                   -> { ok, order, car }
+//   GET  /api/cars                       Header: Bearer -> { ok, cars }
+//   GET  /api/showroom[?model=&sort=]                   -> { ok, now, cars }（公开）
+//   POST /api/cars/:id/like              Header: Bearer -> { ok, liked, likeCount, bonus }
 // 错误码用名字回给前端（不暴露细节）：username / password / weakPassword / sameAsUsername /
 //   registered / notRegistered / wrongPassword / locked / ip / auth / server
 
@@ -36,6 +45,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
+import { createCarFactory, ensureCarTables } from './car-factory.js'
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000
@@ -234,6 +244,9 @@ try
     `)
 
     addMissingColumns()
+
+    // 造车厂：报价 / 订单 / 车库三张表
+    ensureCarTables(db)
 
     // 老账号也补上钱包，余额从 0 开始（旧 uuid 积分不迁移）
     db.exec(`INSERT OR IGNORE INTO wallets (username, balance, updated_at)
@@ -1317,6 +1330,19 @@ async function apiAdvisor(request, response)
     }
 }
 
+// 造车厂接口：数据库与积分工具由这里注入，余额仍然只有账号服务能改
+const carFactory = createCarFactory({
+    getDb: () => db,
+    sendJson,
+    requireAccount,
+    withTransaction,
+    ensureWallet,
+    getBalance,
+    notifyMultiplayer,
+    readJsonBody,
+    getAccountFromRequest,
+})
+
 function handleRequest(request, response)
 {
     let pathname = ''
@@ -1357,6 +1383,37 @@ function handleRequest(request, response)
 
     if(request.method === 'GET' && pathname === '/api/accounts')
         return route(apiAccounts)(request, response)
+
+    // 造车厂：报价 → 下单 → 订单（倒计时）→ 提车 / 取消
+    if(request.method === 'POST' && pathname === '/api/cars/quote')
+        return route(carFactory.quote)(request, response)
+
+    if(request.method === 'POST' && pathname === '/api/cars/orders')
+        return route(carFactory.createOrder)(request, response)
+
+    if(request.method === 'GET' && pathname === '/api/cars/orders')
+        return route(carFactory.listOrders)(request, response)
+
+    if(request.method === 'GET' && pathname === '/api/cars')
+        return route(carFactory.listCars)(request, response)
+
+    // 展厅：公开列表（带 token 时返回 likedByMe / mine）
+    if(request.method === 'GET' && pathname === '/api/showroom')
+        return route(carFactory.showroom)(request, response)
+
+    const carOrderAction = /^\/api\/cars\/orders\/([A-Za-z0-9-]+)\/(cancel|deliver)$/.exec(pathname)
+
+    if(request.method === 'POST' && carOrderAction)
+    {
+        const handler = carOrderAction[2] === 'cancel' ? carFactory.cancelOrder : carFactory.deliverOrder
+
+        return route((req, res) => handler(req, res, carOrderAction[1]))(request, response)
+    }
+
+    const carLikeAction = /^\/api\/cars\/([A-Za-z0-9-]+)\/like$/.exec(pathname)
+
+    if(request.method === 'POST' && carLikeAction)
+        return route((req, res) => carFactory.toggleLike(req, res, carLikeAction[1]))(request, response)
 
     // 健康探针：登录界面那个状态灯靠它确认服务活着（走 200，不至于在控制台里留一串 401）
     if(request.method === 'GET' && pathname === '/api/ping')

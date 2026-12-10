@@ -147,6 +147,18 @@ export class VisualVehicle
         this.paints.choices.orange = this.game.materials.createGradient('orangeGradient', '#ff940d', '#af0071', this.game.materials.debugPanel?.addFolder({ title: 'orangeGradient' }))
         this.paints.choices.white = this.game.materials.createGradient('whiteGradient', '#ffffff', '#b5b5b5', this.game.materials.debugPanel?.addFolder({ title: 'whiteGradient' }))
         this.paints.choices.black = this.game.materials.createGradient('blackGradient', '#626262', '#262526', this.game.materials.debugPanel?.addFolder({ title: 'blackGradient' }))
+
+        // 造车厂改装：一组可实时改色的渐变材质，避免每次换漆都新建材质
+        {
+            const colorA = uniform(new THREE.Color('#ff3a3a'))
+            const colorB = uniform(new THREE.Color('#721551'))
+
+            this.paints.custom = {
+                material: new MeshDefaultMaterial({ colorNode: mix(colorA, colorB, uv().y) }),
+                colorA: colorA,
+                colorB: colorB,
+            }
+        }
         
         // Flames
         {
@@ -233,13 +245,8 @@ export class VisualVehicle
             }
         }
 
-        this.paints.changeTo = (name = 'red') =>
+        this.paints.apply = (material) =>
         {
-            const material = this.paints.choices[name]
-
-            if(!material)
-                return false
-
             this.parts.bodyPainted.material = material
 
             for(const wheel of this.wheels.items)
@@ -247,6 +254,16 @@ export class VisualVehicle
                 if(wheel.painted)
                     wheel.painted.material = material
             }
+        }
+
+        this.paints.changeTo = (name = 'red') =>
+        {
+            const material = this.paints.choices[name]
+
+            if(!material)
+                return false
+
+            this.paints.apply(material)
         }
         
         // From achievemnts
@@ -256,6 +273,30 @@ export class VisualVehicle
         {
             this.paints.changeTo(reward.name)
         })
+    }
+
+    /**
+     * 造车厂改装：按 HSL 实时换漆（本地预览，不落账号）。
+     * finish: 'gloss' 原厂光泽 / 'matte' 哑光 / 'metal' 金属漆
+     */
+    applyPaint(hue = 0, saturation = 0.8, lightness = 0.5, finish = 'gloss')
+    {
+        const custom = this.paints?.custom
+
+        if(!custom || !this.parts.bodyPainted)
+            return false
+
+        // 上亮下暗的渐变模拟高光；哑光收敛明暗差，金属漆提高顶端亮度
+        const topLightness = finish === 'metal' ? Math.min(0.92, lightness + 0.06) : lightness
+        const bottomDrop = finish === 'matte' ? 0.1 : 0.26
+        const bottomLightness = Math.max(0.04, lightness - bottomDrop)
+        const bottomSaturation = finish === 'matte' ? saturation * 0.8 : saturation
+
+        custom.colorA.value.setHSL(hue, saturation, topLightness)
+        custom.colorB.value.setHSL(hue, bottomSaturation, bottomLightness)
+        this.paints.apply(custom.material)
+
+        return true
     }
 
     setMainGroundTrack()

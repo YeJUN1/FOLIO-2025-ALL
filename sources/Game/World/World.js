@@ -31,6 +31,7 @@ import { Scenery } from './Scenery.js'
 import { Spiderman } from './Spiderman.js'
 import { Dog } from './Dog.js'
 import { CarFactory } from './CarFactory.js'
+import { CarFactoryService } from './CarFactoryService.js'
 import { PandoraFence } from './PandoraFence.js'
 import { Territory } from './Territory.js'
 import { Boats } from './Boats.js'
@@ -159,6 +160,19 @@ export class World
             catch(error)
             {
                 console.warn('[folio] 造车厂加载失败', error)
+            }
+
+            // 造车厂服务：4 个交互点 + 面板（依赖厂房位置与物理世界）
+            if(this.carFactory)
+            {
+                try
+                {
+                    this.carFactoryService = new CarFactoryService()
+                }
+                catch(error)
+                {
+                    console.warn('[folio] 造车厂服务初始化失败', error)
+                }
             }
 
             if(!this.areasLoaded && !this.areasBuilding)
