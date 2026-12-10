@@ -21,7 +21,7 @@
 //   GET  /api/ping                                       -> { ok, service }（登录界面的状态灯用）
 //   POST /api/progress   Header: Bearer + { progress }    -> { ok }
 // 积分（账号就是积分账户，仅登录后可用）：
-//   GET  /api/points                     Header: Bearer  -> { ok, user, balance, ledger }
+//   GET  /api/points[?leaderboard=1]     Header: Bearer  -> { ok, user, balance, ledger [, leaderboard] }
 //   GET  /api/points/leaderboard         Header: Bearer  -> { ok, players, count, me }
 //   POST /api/points/transfer            { to, amount }  -> { ok, amount, balance, peer }
 //   POST /api/points/mint                { to?, amount } -> { ok, amount, balance, target }（仅管理员）
@@ -227,6 +227,7 @@ try
 
         CREATE INDEX IF NOT EXISTS sessions_username ON sessions (username);
         CREATE INDEX IF NOT EXISTS point_ledger_at ON point_ledger (at);
+        CREATE INDEX IF NOT EXISTS wallets_balance ON wallets (balance);
     `)
 
     addMissingColumns()
@@ -846,19 +847,41 @@ function readLedger(limit = LEDGER_LIMIT)
     }))
 }
 
-function readLeaderboard()
+function readLeaderboard(limit = 50)
 {
     return db.prepare(`
         SELECT u.username, u.display, w.balance
         FROM users u JOIN wallets w ON w.username = u.username
         ORDER BY w.balance DESC, u.created_at ASC
-        LIMIT 100
-    `).all().map((row, index) => ({
+        LIMIT ?
+    `).all(limit).map((row, index) => ({
         rank: index + 1,
         username: row.username,
         name: row.display,
         balance: Math.max(0, row.balance),
     }))
+}
+
+// 自己的名次与总人数：不依赖前 N 名列表，100 名开外也能显示正确排名
+function readRank(username, balance)
+{
+    // 与 readLeaderboard 的排序保持一致：余额高的在前，同分按注册时间早的在前
+    const total = db.prepare(`
+        SELECT COUNT(*) AS count
+        FROM users u JOIN wallets w ON w.username = u.username
+    `).get()
+
+    const above = db.prepare(`
+        SELECT COUNT(*) AS count
+        FROM users u JOIN wallets w ON w.username = u.username
+        WHERE w.balance > ?
+           OR (w.balance = ? AND u.created_at < (SELECT created_at FROM users WHERE username = ?))
+    `).get(balance, balance, username)
+
+    return {
+        rank: Number(above ? above.count : 0) + 1,
+        count: Number(total ? total.count : 0),
+    }
 }
 
 // 积分改动必须整笔成功或整笔作废，余额和流水不能各写一半
@@ -888,6 +911,7 @@ function withTransaction(callback)
 }
 
 // GET /api/points：自己的余额 / 管理员身份 / 最近公共流水
+// ?leaderboard=1 时把总榜一起带回来，客户端轮询只发一个请求就够
 async function apiPoints(request, response)
 {
     if(!db)
@@ -898,12 +922,58 @@ async function apiPoints(request, response)
     if(!account)
         return
 
-    sendJson(response, 200, {
+    let params
+
+    try
+    {
+        params = new URL(request.url, 'http://localhost').searchParams
+    }
+    catch
+    {
+        params = new URLSearchParams()
+    }
+
+    // brief：面板关着时的轻量轮询，只回余额 + 自己的名次，不拉流水和总榜
+    const brief = params.get('brief') === '1'
+    const withLeaderboard = params.get('leaderboard') === '1'
+    const balance = getBalance(account.username)
+    const payload = {
         ok: true,
         user: account,
-        balance: getBalance(account.username),
-        ledger: readLedger(),
-    })
+        balance,
+    }
+
+    if(brief)
+    {
+        const rank = readRank(account.username, balance)
+
+        payload.rank = rank.rank
+        payload.count = rank.count
+    }
+    else
+    {
+        payload.ledger = readLedger()
+
+        if(withLeaderboard)
+        {
+            const players = readLeaderboard()
+            const rank = readRank(account.username, balance)
+            const me = players.find((player) => player.username === account.username) || {
+                rank: rank.rank,
+                username: account.username,
+                name: account.nickname || account.username,
+                balance,
+            }
+
+            payload.leaderboard = {
+                players,
+                count: rank.count,
+                me,
+            }
+        }
+    }
+
+    sendJson(response, 200, payload)
 }
 
 // GET /api/points/leaderboard：全部账号的总榜（含离线账号）
@@ -918,12 +988,19 @@ async function apiPointsLeaderboard(request, response)
         return
 
     const players = readLeaderboard()
-    const mine = players.find((player) => player.username === account.username) || null
+    const balance = getBalance(account.username)
+    const rank = readRank(account.username, balance)
+    const mine = players.find((player) => player.username === account.username) || {
+        rank: rank.rank,
+        username: account.username,
+        name: account.nickname || account.username,
+        balance,
+    }
 
     sendJson(response, 200, {
         ok: true,
         players,
-        count: players.length,
+        count: rank.count,
         me: mine,
     })
 }

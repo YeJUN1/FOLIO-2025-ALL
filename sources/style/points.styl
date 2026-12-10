@@ -48,6 +48,10 @@
             border-color var(--tier-color)
             transform translateY(-1px)
 
+    &.is-sync-error
+        .points-badge
+            border-color #ef5350
+
     .points-ring
         position relative
         width 44px
@@ -148,6 +152,25 @@
         &.is-visible
             opacity 1
             transform scale(1)
+
+    .points-net
+        position absolute
+        top -4px
+        left -4px
+        width 9px
+        height 9px
+        border-radius 999px
+        background #ef5350
+        box-shadow 0 0 0 2px #0b0e13, 0 0 8px #ef5350
+        opacity 0
+        transform scale(0.6)
+        transition opacity 0.2s, transform 0.2s
+        pointer-events none
+
+        .points-ui.is-offline &
+            opacity 1
+            transform scale(1)
+            animation net-pulse 1.6s ease-in-out infinite
 
     .points-float
         position absolute
@@ -334,6 +357,50 @@
                 font-weight 900
                 font-variant-numeric tabular-nums
 
+    .overview-newbie
+        display flex
+        flex-direction column
+        gap 4px
+        margin-top 10px
+        padding 12px 14px
+        background #ffb30012
+        border 1px solid #ffb3003d
+        border-radius 12px
+
+        .newbie-title
+            font-size 12px
+            font-weight 900
+            color #ffb300
+
+        .newbie-text
+            font-size 11px
+            line-height 1.6
+            color var(--muted)
+
+    .sync-error
+        display flex
+        align-items center
+        justify-content space-between
+        gap 10px
+        margin-bottom 10px
+        padding 8px 12px
+        background #ef535018
+        border 1px solid #ef535055
+        border-radius 10px
+        font-size 11px
+        color #ef9a9a
+
+        button
+            flex none
+            padding 5px 12px
+            background #ef5350
+            border none
+            border-radius 8px
+            color #fff
+            font-size 11px
+            font-weight 700
+            cursor pointer
+
     // ---- Stats ----
 
     .stat-list
@@ -506,6 +573,35 @@
             font-variant-numeric tabular-nums
             color var(--tier-color)
 
+    .transfer-self
+        display flex
+        align-items center
+        justify-content space-between
+        gap 10px
+        margin-bottom 12px
+        padding 0 2px
+
+        .label
+            font-size 10px
+            font-weight 700
+            letter-spacing 1px
+            text-transform uppercase
+            color var(--muted)
+
+        button
+            padding 4px 10px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 999px
+            color var(--text)
+            font-size 11px
+            font-weight 700
+            cursor pointer
+            transition border-color 0.15s
+
+            &:hover
+                border-color var(--tier-color)
+
     .transfer-section
         margin-bottom 12px
 
@@ -601,6 +697,27 @@
         font-size 10px
         color var(--muted)
 
+    .transfer-recent
+        display flex
+        flex-wrap wrap
+        gap 6px
+        margin-top 8px
+
+        button
+            padding 4px 10px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 999px
+            color var(--muted)
+            font-size 11px
+            font-weight 700
+            cursor pointer
+            transition color 0.15s, border-color 0.15s
+
+            &:hover
+                color var(--text)
+                border-color var(--tier-color)
+
     .transfer-players
         margin-top 8px
 
@@ -644,6 +761,11 @@
                 opacity 0.35
                 cursor not-allowed
 
+            &.is-confirm
+                background #ffb300
+                color #1a1200
+                box-shadow 0 0 0 2px #ffb30055
+
     .transfer-quick
         display flex
         gap 6px
@@ -677,6 +799,9 @@
 
         &.is-pending
             color var(--tier-color)
+
+        &.is-confirm
+            color #ffb300
 
     .mint-section
         margin-top 14px
@@ -790,6 +915,18 @@
         &.is-me
             border-color var(--tier-color)
             background #ffffff0d
+
+        &.is-clickable
+            cursor pointer
+            transition border-color 0.15s, background 0.15s
+
+            &:hover
+                border-color var(--tier-color)
+                background #ffffff0d
+
+            &:focus-visible
+                outline 2px solid var(--tier-color)
+                outline-offset 1px
 
         .rank
             font-size 12px
@@ -914,3 +1051,9 @@
 
         .points-panel
             max-height 80vh
+
+@keyframes net-pulse
+    0%, 100%
+        opacity 1
+    50%
+        opacity 0.35
