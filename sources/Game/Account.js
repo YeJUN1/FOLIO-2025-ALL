@@ -20,6 +20,7 @@
  */
 
 import * as THREE from 'three/webgpu'
+import { I18n } from './I18n.js'
 
 const TOKEN_KEY = 'accountToken'
 const USER_KEY = 'accountUser'
@@ -92,6 +93,7 @@ export class Account
         this.element = document.querySelector('.js-account')
         this.mode = 'login'
         this.busy = false
+        this.renameBusy = false
         this.syncTimer = null
         this.lastUploaded = null
         this.onReady = null
@@ -145,6 +147,9 @@ export class Account
             connectionText: element.querySelector('.js-account-connection-text'),
             logout: document.querySelector('.js-account-logout'),
             name: document.querySelector('.js-account-name'),
+            renameForm: document.querySelector('.js-account-rename'),
+            renameInput: document.querySelector('.js-account-rename-input'),
+            renameStatus: document.querySelector('.js-account-rename-status'),
             nametags: document.querySelector('.js-nametags')
         }
 
@@ -169,6 +174,14 @@ export class Account
 
         // 菜单里那行「Account」：登出 + 显示当前昵称
         this.ui.logout?.addEventListener('click', () => this.logout())
+
+        // 改昵称：登录后随时可改，只换显示名，登录用户名不动
+        this.ui.renameInput?.addEventListener('input', () => this.setRenameStatus(null))
+        this.ui.renameForm?.addEventListener('submit', (event) =>
+        {
+            event.preventDefault()
+            this.rename()
+        })
 
         this.setMode('login')
 
@@ -525,6 +538,100 @@ export class Account
     }
 
     /**
+     * 改昵称：调 /api/profile/name，成功后把菜单、名牌、积分模块里的名字一起换掉。
+     * 登录用的 username 始终不变——它才是账号的身份，昵称只是别人看到的名字。
+     */
+    async rename()
+    {
+        if(this.renameBusy || !this.token || !this.user)
+            return
+
+        const input = this.ui?.renameInput
+        const nickname = (input?.value || '').trim()
+
+        if(!nickname || [ ...nickname ].length > 16)
+        {
+            this.setRenameStatus(I18n.t('options.nickname.invalid'), 'error')
+            input?.focus()
+            return
+        }
+
+        if(nickname === this.getNickname())
+        {
+            this.setRenameStatus(I18n.t('options.nickname.same'), 'error')
+            return
+        }
+
+        this.renameBusy = true
+        this.ui?.renameForm?.classList.add('is-busy')
+        this.setRenameStatus(null)
+
+        let result
+
+        try
+        {
+            result = await this.request('/api/profile/name', { body: { nickname } })
+        }
+        finally
+        {
+            this.renameBusy = false
+            this.ui?.renameForm?.classList.remove('is-busy')
+        }
+
+        if(!result.ok)
+        {
+            // token 真失效才踢下线；网络抖动只提示重试，别把人白踢了
+            if(result.error === 'auth')
+            {
+                this.clearToken()
+                window.location.reload()
+                return
+            }
+
+            this.setRenameStatus(I18n.t('options.nickname.failed'), 'error')
+            return
+        }
+
+        const next = result.data.user?.nickname || nickname
+
+        this.setUser({ ...this.user, nickname: next })
+        this.applyNickname(next)
+        this.setRenameStatus(I18n.t('options.nickname.updated'), 'success')
+    }
+
+    setRenameStatus(text, state = null)
+    {
+        const status = this.ui?.renameStatus
+
+        if(!status)
+            return
+
+        status.textContent = text || ''
+        status.classList.toggle('is-error', state === 'error')
+        status.classList.toggle('is-success', state === 'success')
+    }
+
+    // 改名成功后，把所有已经显示出来的名字就地换掉，不用刷新页面
+    applyNickname(nickname)
+    {
+        if(this.ui?.renameInput)
+            this.ui.renameInput.value = nickname
+
+        if(this.ui?.name)
+            this.ui.name.textContent = nickname || 'Sign out'
+
+        const label = this.nametag?.querySelector('.nametag-name')
+
+        if(label)
+            label.textContent = nickname
+
+        const points = this.game?.points
+
+        if(points && typeof points.nickname === 'string')
+            points.nickname = nickname
+    }
+
+    /**
      * 等用户登录好。游戏已经先建起来了（当登录界面的实景），这里只是
      * 把界面亮出来、等一个成功的注册 / 登录。每次进来都要求登录。
      */
@@ -586,6 +693,9 @@ export class Account
 
         if(this.ui?.name)
             this.ui.name.textContent = this.getNickname() || 'Sign out'
+
+        if(this.ui?.renameInput)
+            this.ui.renameInput.value = this.getNickname()
 
         const resolve = this.onReady
         this.onReady = null
