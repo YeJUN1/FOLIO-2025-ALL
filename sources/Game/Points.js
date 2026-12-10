@@ -26,7 +26,7 @@ const TIER_ICONS = {
  */
 export class Points
 {
-    static PANES = [ 'overview', 'rankings', 'ledger', 'transfer' ]
+    static PANES = [ 'overview', 'rankings', 'ledger', 'transfer', 'rules' ]
 
     constructor()
     {
@@ -175,12 +175,14 @@ export class Points
                     <button class="js-points-tab" data-pane="rankings" data-i18n="points.tab.rankings">Rankings</button>
                     <button class="js-points-tab" data-pane="ledger" data-i18n="points.tab.ledger">Ledger</button>
                     <button class="js-points-tab" data-pane="transfer" data-i18n="points.tab.transfer">Transfer</button>
+                    <button class="js-points-tab" data-pane="rules" data-i18n="points.tab.rules">Rules</button>
                 </nav>
                 <div class="points-body js-points-body">
                     <section class="points-pane js-points-pane" data-pane="overview"></section>
                     <section class="points-pane js-points-pane" data-pane="rankings" hidden></section>
                     <section class="points-pane js-points-pane" data-pane="ledger" hidden></section>
                     <section class="points-pane js-points-pane" data-pane="transfer" hidden></section>
+                    <section class="points-pane js-points-pane" data-pane="rules" hidden></section>
                 </div>
             </div>
         `
@@ -852,6 +854,39 @@ export class Points
         else if(pane.dataset.pane === 'ledger') this.renderLedger(pane)
         else if(pane.dataset.pane === 'transfer') this.renderTransfer(pane)
         else if(pane.dataset.pane === 'rankings') this.renderRankings(pane)
+        else if(pane.dataset.pane === 'rules') this.renderRules(pane)
+    }
+
+    renderRules(pane)
+    {
+        pane.innerHTML = /* html */`
+            <div class="rules-list">
+                <div class="rule-row">
+                    <div class="rule-info">
+                        <div class="rule-title" data-i18n="points.rules.showcase">Showcase</div>
+                        <div class="rule-hint" data-i18n="points.rules.showcaseHint">Any level of polish counts</div>
+                    </div>
+                    <div class="rule-value" data-i18n="points.rules.showcaseValue">+300</div>
+                </div>
+                <div class="rule-row">
+                    <div class="rule-info">
+                        <div class="rule-title" data-i18n="points.rules.feature">New feature</div>
+                        <div class="rule-hint" data-i18n="points.rules.featureHint">Starting reward</div>
+                    </div>
+                    <div class="rule-value" data-i18n="points.rules.featureValue">+500</div>
+                </div>
+                <div class="rule-row">
+                    <div class="rule-info">
+                        <div class="rule-title" data-i18n="points.rules.bugfix">Bug fix</div>
+                        <div class="rule-hint" data-i18n="points.rules.bugfixHint">From 250, depending on difficulty</div>
+                    </div>
+                    <div class="rule-value" data-i18n="points.rules.bugfixValue">+250</div>
+                </div>
+            </div>
+            <div class="rules-note" data-i18n="points.rules.note">Points are granted after review.</div>
+        `
+
+        I18n.apply(pane)
     }
 
     renderOverview(pane)

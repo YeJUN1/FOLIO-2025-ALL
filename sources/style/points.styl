@@ -360,6 +360,45 @@
             font-weight 700
             font-variant-numeric tabular-nums
 
+    // ---- Rules ----
+
+    .rules-list
+        display flex
+        flex-direction column
+        gap 8px
+
+        .rule-row
+            display flex
+            align-items center
+            justify-content space-between
+            gap 12px
+            padding 12px 14px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 12px
+
+            .rule-title
+                font-size 13px
+                font-weight 800
+
+            .rule-hint
+                margin-top 2px
+                font-size 11px
+                color var(--muted)
+
+            .rule-value
+                flex none
+                font-size 17px
+                font-weight 900
+                font-variant-numeric tabular-nums
+                color var(--tier-color)
+
+    .rules-note
+        margin-top 10px
+        font-size 11px
+        color var(--muted)
+        text-align center
+
     // ---- Ledger ----
 
     .ledger-head
