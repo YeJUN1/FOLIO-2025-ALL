@@ -290,6 +290,13 @@ export class Points
                 this.game.bringToFront(this.element)
         })
 
+        // 点击选择器以外的地方就收起玩家菜单
+        this.element.addEventListener('pointerdown', (event) =>
+        {
+            if(this.pickerClose && this.pickerElement && !this.pickerElement.contains(event.target))
+                this.pickerClose()
+        })
+
         this.element.addEventListener('keydown', (event) =>
         {
             if(event.code === 'Escape' && this.panelOpen)
@@ -1453,28 +1460,177 @@ export class Points
         return true
     }
 
+    // 可选择的转账对象：最近转账 → 在线玩家 → 总榜，去重并排除自己
+    getTransferCandidates()
+    {
+        const seen = new Set([ this.username ])
+        const candidates = []
+        const balanceByUsername = new Map(this.ranking.map((player) => [ player.username, player.balance ]))
+        const onlineByUsername = new Map(this.online.players.map((player) => [ player.username, player ]))
+
+        const push = (username, fallbackName, extra = {}) =>
+        {
+            const key = String(username || '').trim().toLowerCase()
+
+            if(!key || seen.has(key))
+                return
+
+            seen.add(key)
+
+            const online = onlineByUsername.get(key)
+
+            candidates.push({
+                username: key,
+                name: online?.name || extra.name || fallbackName || key,
+                online: !!online,
+                balance: balanceByUsername.has(key) ? balanceByUsername.get(key) : extra.balance,
+                recent: !!extra.recent,
+            })
+        }
+
+        for(const username of this.recentTargets)
+            push(username, username, { recent: true })
+
+        for(const player of this.online.players)
+            push(player.username, player.name)
+
+        for(const player of this.ranking)
+            push(player.username, player.name, { balance: player.balance })
+
+        return candidates
+    }
+
+    setupTransferPicker(pane)
+    {
+        const toggle = pane.querySelector('.js-picker-toggle')
+        const menu = pane.querySelector('.js-picker-menu')
+        const search = pane.querySelector('.js-picker-search')
+        const options = pane.querySelector('.js-picker-options')
+
+        if(!toggle || !menu || !search || !options)
+            return
+
+        const close = () =>
+        {
+            menu.hidden = true
+            toggle.setAttribute('aria-expanded', 'false')
+        }
+
+        const choose = (username) =>
+        {
+            const name = String(username || '').trim().toLowerCase()
+
+            if(!name)
+                return
+
+            this.targetUsername = name
+            this.clearTransferConfirm()
+
+            if(this.transferStatus.type === 'error' || this.transferStatus.type === 'confirm')
+                this.setTransferStatus('', '')
+
+            const value = pane.querySelector('.js-picker-value')
+
+            if(value)
+            {
+                value.textContent = `@${name}`
+                value.classList.remove('is-empty')
+            }
+
+            this.updateTransferButton()
+            close()
+            this.amountElement?.focus({ preventScroll: true })
+        }
+
+        const renderOptions = (query) =>
+        {
+            const keyword = String(query || '').trim().toLowerCase()
+            const candidates = this.getTransferCandidates()
+            const matched = candidates.filter((candidate) =>
+                !keyword
+                || candidate.username.includes(keyword)
+                || candidate.name.toLowerCase().includes(keyword)
+            )
+            const items = matched.map((candidate) => /* html */`
+                <button class="picker-option js-picker-option" type="button" role="option" data-username="${escapeHtml(candidate.username)}">
+                    <span class="dot${candidate.online ? ' is-online' : ''}" aria-hidden="true"></span>
+                    <span class="name">${escapeHtml(candidate.name)}<span class="handle">@${escapeHtml(candidate.username)}</span></span>
+                    ${candidate.recent ? `<span class="tag">${I18n.t('points.recentTag')}</span>` : ''}
+                    <span class="bal">${Number.isFinite(candidate.balance) ? Math.max(0, candidate.balance).toLocaleString('en-US') : '—'}</span>
+                </button>
+            `)
+
+            // 没列出的人（离线且不在总榜）也可以直接按用户名转
+            if(keyword && !candidates.some((candidate) => candidate.username === keyword))
+            {
+                items.push(/* html */`
+                    <button class="picker-option js-picker-option is-direct" type="button" role="option" data-username="${escapeHtml(keyword)}">
+                        <span class="dot" aria-hidden="true"></span>
+                        <span class="name">${I18n.t('points.pickerDirect', { name: escapeHtml(keyword) })}</span>
+                    </button>
+                `)
+            }
+
+            options.innerHTML = items.length
+                ? items.join('')
+                : `<div class="picker-empty">${I18n.t('points.pickerEmpty')}</div>`
+        }
+
+        toggle.addEventListener('click', () =>
+        {
+            if(this.transferPending)
+                return
+
+            if(!menu.hidden)
+            {
+                close()
+                return
+            }
+
+            search.value = ''
+            renderOptions('')
+            menu.hidden = false
+            toggle.setAttribute('aria-expanded', 'true')
+            window.requestAnimationFrame(() => search.focus({ preventScroll: true }))
+        })
+
+        search.addEventListener('input', () =>
+        {
+            renderOptions(search.value)
+        })
+
+        search.addEventListener('keydown', (event) =>
+        {
+            if(event.key === 'Escape')
+            {
+                close()
+                toggle.focus({ preventScroll: true })
+            }
+            else if(event.key === 'Enter')
+            {
+                event.preventDefault()
+
+                const first = options.querySelector('.js-picker-option')
+
+                if(first)
+                    choose(first.dataset.username)
+            }
+        })
+
+        options.addEventListener('click', (event) =>
+        {
+            const option = event.target.closest('.js-picker-option')
+
+            if(option)
+                choose(option.dataset.username)
+        })
+
+        this.pickerElement = pane.querySelector('.js-transfer-picker')
+        this.pickerClose = close
+    }
+
     renderTransfer(pane)
     {
-        const others = this.online.players.filter((player) => player.username !== this.username)
-
-        // 在线列表里直接显示对方余额（来自总榜），没有数据就显示占位符
-        const balanceByUsername = new Map(this.ranking.map((player) => [ player.username, player.balance ]))
-
-        const rowsHtml = others.map((player) =>
-        {
-            const balance = balanceByUsername.get(player.username)
-            const balanceText = Number.isFinite(balance) ? Math.max(0, balance).toLocaleString('en-US') : '—'
-
-            return /* html */`
-                <div class="transfer-player" data-username="${escapeHtml(player.username)}" data-name="${escapeHtml(player.name)}">
-                    <span class="name">${escapeHtml(player.name)}</span>
-                    <span class="tier" style="color: ${tierColor(player.tier)}">${tierIcon(player.tier)}<span class="tier-text">${I18n.t('points.level', { tier: tierLabel(player.tier), level: player.level })}</span></span>
-                    <span class="balance" title="${I18n.t('points.balance')}">${balanceText}</span>
-                    <span class="pick"></span>
-                </div>
-            `
-        }).join('')
-
         const target = this.targetUsername.trim()
         const amount = Math.round(Number(this.transferAmount))
         const amountValid = Number.isFinite(amount) && amount > 0 && amount <= this.state.balance
@@ -1491,16 +1647,17 @@ export class Points
             </div>
             <div class="transfer-section">
                 <div class="transfer-label">${I18n.t('points.sendTo')}</div>
-                <div class="transfer-target">
-                    <input class="js-transfer-target" type="text" maxlength="16" value="${escapeHtml(this.targetUsername)}" placeholder="${I18n.t('points.targetPlaceholder')}" aria-label="${I18n.t('points.target')}" spellcheck="false" autocomplete="off" ${this.transferPending ? 'disabled' : ''}>
-                    <div class="transfer-hint">${I18n.t('points.targetHint')}</div>
-                </div>
-                ${this.recentTargets.length ? /* html */`
-                    <div class="transfer-recent">
-                        ${this.recentTargets.map((name) => /* html */`<button class="js-recent-target" data-username="${escapeHtml(name)}">@${escapeHtml(name)}</button>`).join('')}
+                <div class="transfer-picker js-transfer-picker">
+                    <button class="js-picker-toggle" type="button" aria-haspopup="listbox" aria-expanded="false" ${this.transferPending ? 'disabled' : ''}>
+                        <span class="picker-value js-picker-value${this.targetUsername ? '' : ' is-empty'}">${this.targetUsername ? `@${escapeHtml(this.targetUsername)}` : I18n.t('points.pickerPlaceholder')}</span>
+                        <span class="picker-caret" aria-hidden="true"></span>
+                    </button>
+                    <div class="transfer-menu js-picker-menu" hidden>
+                        <input class="js-picker-search" type="text" maxlength="16" placeholder="${I18n.t('points.pickerSearch')}" aria-label="${I18n.t('points.pickerSearch')}" spellcheck="false" autocomplete="off">
+                        <div class="picker-options js-picker-options" role="listbox" aria-label="${I18n.t('points.sendTo')}"></div>
                     </div>
-                ` : ''}
-                ${others.length ? /* html */`<div class="transfer-players js-transfer-players">${rowsHtml}</div>` : ''}
+                </div>
+                <div class="transfer-hint">${I18n.t('points.targetHint')}</div>
             </div>
             <div class="transfer-section">
                 <div class="transfer-label">${I18n.t('points.amount')}</div>
@@ -1546,31 +1703,7 @@ export class Points
         this.mintStatusElement = pane.querySelector('.js-mint-status')
         this.mintButtonElement = pane.querySelector('.js-mint-add')
         this.mintInputElement = pane.querySelector('.js-mint-amount')
-        this.targetElement = pane.querySelector('.js-transfer-target')
         this.mintTargetElement = pane.querySelector('.js-mint-target')
-
-        if(this.targetElement)
-        {
-            this.targetElement.addEventListener('input', () =>
-            {
-                this.targetUsername = this.targetElement.value
-                this.clearTransferConfirm()
-
-                if(this.transferStatus.type === 'error')
-                    this.setTransferStatus('', '')
-
-                this.updateTransferButton()
-            })
-
-            this.targetElement.addEventListener('keydown', (event) =>
-            {
-                if(event.key !== 'Enter' || this.transferPending)
-                    return
-
-                event.preventDefault()
-                this.sendTransfer()
-            })
-        }
 
         const copyButton = pane.querySelector('.js-copy-username')
 
@@ -1586,45 +1719,7 @@ export class Points
             })
         }
 
-        // 最近转账过的人，一点就填好目标
-        for(const chip of pane.querySelectorAll('.js-recent-target'))
-        {
-            chip.addEventListener('click', () =>
-            {
-                if(this.transferPending)
-                    return
-
-                this.targetUsername = chip.dataset.username || ''
-
-                if(this.targetElement)
-                    this.targetElement.value = this.targetUsername
-
-                this.clearTransferConfirm()
-
-                if(this.transferStatus.type === 'error' || this.transferStatus.type === 'confirm')
-                    this.setTransferStatus('', '')
-
-                this.updateTransferButton()
-                this.amountElement?.focus({ preventScroll: true })
-            })
-        }
-
-        // 在线玩家只是快捷填充，真正的目标以输入的用户名为准（离线账号也能转）
-        for(const row of pane.querySelectorAll('.transfer-player'))
-        {
-            row.addEventListener('click', () =>
-            {
-                if(this.transferPending)
-                    return
-
-                this.targetUsername = row.dataset.username || ''
-
-                if(this.targetElement)
-                    this.targetElement.value = this.targetUsername
-
-                this.updateTransferButton()
-            })
-        }
+        this.setupTransferPicker(pane)
 
         if(this.amountElement)
         {

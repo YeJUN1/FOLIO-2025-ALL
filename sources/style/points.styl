@@ -675,6 +675,148 @@
             background var(--tier-color)
             border-color var(--tier-color)
 
+    .transfer-picker
+        > .js-picker-toggle
+            width 100%
+            display flex
+            align-items center
+            justify-content space-between
+            gap 8px
+            padding 9px 12px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 10px
+            color var(--text)
+            font inherit
+            font-size 14px
+            font-weight 700
+            text-align left
+            cursor pointer
+            transition border-color 0.15s
+
+            &:hover, &[aria-expanded="true"]
+                border-color var(--tier-color)
+
+            &:disabled
+                opacity 0.5
+                cursor not-allowed
+
+        .picker-value
+            min-width 0
+            overflow hidden
+            text-overflow ellipsis
+            white-space nowrap
+
+            &.is-empty
+                color var(--muted)
+                font-weight 500
+
+        .picker-caret
+            flex none
+            width 0
+            height 0
+            border-left 4px solid transparent
+            border-right 4px solid transparent
+            border-top 5px solid var(--muted)
+
+    .transfer-menu
+        margin-top 6px
+        padding 0 6px 6px
+        background #12161c
+        border 1px solid var(--border)
+        border-radius 10px
+
+        &[hidden]
+            display none
+
+        input
+            width 100%
+            box-sizing border-box
+            margin 6px 0
+            padding 8px 10px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 8px
+            color var(--text)
+            font inherit
+            font-size 12px
+            outline none
+
+            &:focus
+                border-color var(--tier-color)
+
+    .picker-options
+        max-height 220px
+        overflow-y auto
+
+    .picker-option
+        width 100%
+        display flex
+        align-items center
+        gap 8px
+        padding 8px 10px
+        background none
+        border none
+        border-radius 8px
+        color var(--text)
+        font inherit
+        font-size 12px
+        text-align left
+        cursor pointer
+
+        &:hover, &:focus-visible
+            background #ffffff0d
+            outline none
+
+        .dot
+            flex none
+            width 6px
+            height 6px
+            border-radius 999px
+            background #666d78
+
+            &.is-online
+                background #4caf50
+
+        .name
+            flex 1
+            min-width 0
+            display flex
+            align-items baseline
+            gap 6px
+            overflow hidden
+
+            .handle
+                color var(--muted)
+                font-size 10px
+                overflow hidden
+                text-overflow ellipsis
+                white-space nowrap
+
+        .tag
+            flex none
+            padding 1px 6px
+            border 1px solid var(--border)
+            border-radius 999px
+            font-size 9px
+            font-weight 700
+            color var(--tier-color)
+
+        .bal
+            flex none
+            font-size 11px
+            font-variant-numeric tabular-nums
+            color var(--muted)
+
+        &.is-direct
+            color var(--tier-color)
+
+    .picker-empty
+        padding 10px
+        font-size 11px
+        color var(--muted)
+        text-align center
+
     .transfer-target
         input
             width 100%
@@ -696,27 +838,6 @@
         margin-top 5px
         font-size 10px
         color var(--muted)
-
-    .transfer-recent
-        display flex
-        flex-wrap wrap
-        gap 6px
-        margin-top 8px
-
-        button
-            padding 4px 10px
-            background var(--surface-2)
-            border 1px solid var(--border)
-            border-radius 999px
-            color var(--muted)
-            font-size 11px
-            font-weight 700
-            cursor pointer
-            transition color 0.15s, border-color 0.15s
-
-            &:hover
-                color var(--text)
-                border-color var(--tier-color)
 
     .transfer-players
         margin-top 8px
