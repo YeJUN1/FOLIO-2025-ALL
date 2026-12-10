@@ -16,7 +16,9 @@
     "hunyuan:whoami": "node scripts/hunyuan/whoami.js",
     "garden:build": "node scripts/hunyuan/build.js",
     "account": "node account-login/server/account-server.js",
-    "start": "node scripts/dev-all.js"
+    "start": "node scripts/dev-all.js",
+    "test": "node --test \"tests/**/*.test.mjs\"",
+    "test:points": "node --test tests/points-api.test.mjs"
   },
   "author": "",
   "license": "ISC",

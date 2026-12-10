@@ -159,7 +159,10 @@ const LOGIN_MAX_FAILS = 10
 const LOGIN_FAIL_WINDOW = 15 * 60 * 1000
 
 // 存档放在同目录的 data.db，跟代码分开，删代码不会顺手删掉账号。
-const DB_FILE = path.join(currentDirectory, 'data.db')
+// ACCOUNT_DB_FILE 只给测试用，指向临时库，避免污染真实账号数据。
+const DB_FILE = process.env.ACCOUNT_DB_FILE
+    ? path.resolve(process.env.ACCOUNT_DB_FILE)
+    : path.join(currentDirectory, 'data.db')
 
 function addMissingColumns()
 {
@@ -406,7 +409,9 @@ function sameHash(left, right)
 // 没有盐的哈希等于给了别人一张对照表：数据库一旦泄露，弱密码会被立刻反查出来。
 // 所以这里掺一把只存在服务器上的密钥（pepper）：光拿到数据库算不出任何东西，
 // 必须连这把密钥一起偷走才行。密钥单独存文件，不进代码、不进 git。
-const PEPPER_FILE = path.join(currentDirectory, 'password-pepper.txt')
+const PEPPER_FILE = process.env.ACCOUNT_PEPPER_FILE
+    ? path.resolve(process.env.ACCOUNT_PEPPER_FILE)
+    : path.join(currentDirectory, 'password-pepper.txt')
 
 function loadPepper()
 {
