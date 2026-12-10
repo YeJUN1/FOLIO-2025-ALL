@@ -30,6 +30,7 @@ import { Benches } from './Benches.js'
 import { Scenery } from './Scenery.js'
 import { Spiderman } from './Spiderman.js'
 import { Dog } from './Dog.js'
+import { CarFactory } from './CarFactory.js'
 import { PandoraFence } from './PandoraFence.js'
 import { Territory } from './Territory.js'
 import { Boats } from './Boats.js'
@@ -131,6 +132,7 @@ export class World
             [ 'areasModel', `areas/areas${suffix}.glb${cb}`, 'gltf' ],
             [ 'spidermanModel', `spiderman/spiderman${suffix}.glb${cb}`, 'gltf' ],
             [ 'dogModel', `dog/dog${suffix}.glb${cb}`, 'gltf' ],
+            [ 'carFactoryModel', `carFactory/carFactory.glb${cb}`, 'gltf' ],
         ]).then((resources) =>
         {
             this.game.resources = { ...resources, ...this.game.resources }
@@ -148,6 +150,16 @@ export class World
 
             if(this.visualVehicle && this.visualVehicle.__progressiveStub)
                 this.visualVehicle = new VisualVehicle(resources.vehicle.scene)
+
+            // 造车厂：同样等渐进资源到位后再摆进场景
+            try
+            {
+                this.carFactory = new CarFactory(resources.carFactoryModel)
+            }
+            catch(error)
+            {
+                console.warn('[folio] 造车厂加载失败', error)
+            }
 
             if(!this.areasLoaded && !this.areasBuilding)
             {
