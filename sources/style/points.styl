@@ -427,6 +427,69 @@
             font-weight 700
             font-variant-numeric tabular-nums
 
+    // ---- Rules ----
+
+    .rules-list
+        display flex
+        flex-direction column
+        gap 8px
+
+        .rule-row
+            display flex
+            align-items center
+            justify-content space-between
+            gap 12px
+            padding 12px 14px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 12px
+
+            .rule-title
+                font-size 13px
+                font-weight 800
+
+            .rule-hint
+                margin-top 2px
+                font-size 11px
+                color var(--muted)
+
+            .rule-value
+                flex none
+                font-size 17px
+                font-weight 900
+                font-variant-numeric tabular-nums
+                color var(--tier-color)
+
+    .rules-note
+        margin-top 10px
+        font-size 11px
+        color var(--muted)
+        text-align center
+
+    // ---- 管理员标（和段位并排的小胶囊）----
+
+    .admin-tag
+        display inline-flex
+        align-items center
+        gap 3px
+        margin-right 6px
+        padding 1px 7px 1px 5px
+        border 1px solid #ffca2873
+        border-radius 999px
+        background #ffca2814
+        color #ffca28
+        font-size 9px
+        font-weight 800
+        letter-spacing 0.4px
+        line-height 1.6
+        white-space nowrap
+        vertical-align middle
+
+        .admin-icon
+            width 11px
+            height 11px
+            flex none
+
     // ---- Ledger ----
 
     .ledger-head

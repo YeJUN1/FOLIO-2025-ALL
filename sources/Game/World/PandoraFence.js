@@ -12,10 +12,10 @@ export class PandoraFence
         this.game = Game.getInstance()
 
         // Enclosed area (world units, matching the region the user highlighted).
-        // The neighbours' Suzhou garden (scene.json origin 29,-45, scale 5) spreads
-        // up to z = - 19 and x = 57, so the south edge is pulled in to - 14 to keep
-        // the garden, and every stone in it, outside the fence.
-        this.min = { x: 16, z: - 14 }
+        // The Suzhou garden used to reach up to z ≈ -19 and has since been removed
+        // from the scene, so the south edge now goes all the way to - 37 and takes
+        // the Altar (74.8, -14.1) and Social (25.7, -14.5) areas inside the fence.
+        this.min = { x: 16, z: - 37 }
         this.max = { x: 86, z: 27.4 }
 
         // Fence height in meters (the segment is scaled up to reach it)
@@ -110,7 +110,7 @@ export class PandoraFence
         this.buildRun({ x: min.x, z: rockGapZ }, { x: min.x, z: min.z })
     }
 
-    buildRun(from, to, trackGapRadius = 3.5)
+    buildRun(from, to, trackGapRadius = 1.6)
     {
         const dx = to.x - from.x
         const dz = to.z - from.z
@@ -147,7 +147,9 @@ export class PandoraFence
                 continue
             }
 
-            const groundY = this.getGroundHeight(x, z)
+            // 河道里地形低于水面，栏杆会整段沉到水下看不见（看起来像缺了一段）。
+            // 抬到水面高度，跟岸上的段落齐平；碰撞箱一起上移，水里也照样拦得住。
+            const groundY = Math.max(this.getGroundHeight(x, z), this.game.water.surfaceElevation)
 
             dummy.position.set(x, groundY - this.bottomOffset - this.sink, z)
             dummy.rotation.set(0, rotationY, 0)

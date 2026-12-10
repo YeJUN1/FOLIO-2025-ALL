@@ -29,7 +29,7 @@ const RECENT_TARGETS_KEY = 'folioRecentTargets'
  */
 export class Points
 {
-    static PANES = [ 'overview', 'rankings', 'ledger', 'transfer' ]
+    static PANES = [ 'overview', 'rankings', 'ledger', 'transfer', 'rules' ]
 
     constructor()
     {
@@ -195,12 +195,14 @@ export class Points
                     <button class="js-points-tab" role="tab" aria-selected="false" aria-controls="points-pane-rankings" id="points-tab-rankings" tabindex="-1" data-pane="rankings" data-i18n="points.tab.rankings">Rankings</button>
                     <button class="js-points-tab" role="tab" aria-selected="false" aria-controls="points-pane-ledger" id="points-tab-ledger" tabindex="-1" data-pane="ledger" data-i18n="points.tab.ledger">Ledger</button>
                     <button class="js-points-tab" role="tab" aria-selected="false" aria-controls="points-pane-transfer" id="points-tab-transfer" tabindex="-1" data-pane="transfer" data-i18n="points.tab.transfer">Transfer</button>
+                    <button class="js-points-tab" role="tab" aria-selected="false" aria-controls="points-pane-rules" id="points-tab-rules" tabindex="-1" data-pane="rules" data-i18n="points.tab.rules">Rules</button>
                 </nav>
                 <div class="points-body js-points-body">
                     <section class="points-pane js-points-pane" role="tabpanel" id="points-pane-overview" aria-labelledby="points-tab-overview" data-pane="overview"></section>
                     <section class="points-pane js-points-pane" role="tabpanel" id="points-pane-rankings" aria-labelledby="points-tab-rankings" data-pane="rankings" hidden></section>
                     <section class="points-pane js-points-pane" role="tabpanel" id="points-pane-ledger" aria-labelledby="points-tab-ledger" data-pane="ledger" hidden></section>
                     <section class="points-pane js-points-pane" role="tabpanel" id="points-pane-transfer" aria-labelledby="points-tab-transfer" data-pane="transfer" hidden></section>
+                    <section class="points-pane js-points-pane" role="tabpanel" id="points-pane-rules" aria-labelledby="points-tab-rules" data-pane="rules" hidden></section>
                 </div>
             </div>
         `
@@ -407,8 +409,8 @@ export class Points
     onPresence(data)
     {
         const players = Array.isArray(data.players) ? data.players : []
-        // 段位/等级也放进签名：有人升级时转让面板里的信息才会更新
-        const signature = players.map((player) => `${player.username}:${player.tier}:${player.level}`).sort().join(',')
+        // 段位/等级/管理员标也放进签名：有人升级或被设为管理员时转让面板里的信息才会更新
+        const signature = players.map((player) => `${player.username}:${player.tier}:${player.level}:${player.admin ? 1 : 0}`).sort().join(',')
 
         // 每秒一次的 presence 广播里大部分内容没变，直接跳过后面的 Set 重建与重绘
         if(signature === this.presenceSignature)
@@ -1226,6 +1228,40 @@ export class Points
         else if(name === 'ledger') this.renderLedger(pane)
         else if(name === 'transfer') this.renderTransfer(pane)
         else if(name === 'rankings') this.renderRankings(pane)
+        else if(name === 'rules') this.renderRules(pane)
+    }
+
+    // 积分规则（静态内容，只在第一次打开时渲染）
+    renderRules(pane)
+    {
+        pane.innerHTML = /* html */`
+            <div class="rules-list">
+                <div class="rule-row">
+                    <div class="rule-info">
+                        <div class="rule-title" data-i18n="points.rules.showcase">Showcase</div>
+                        <div class="rule-hint" data-i18n="points.rules.showcaseHint">Any level of polish counts</div>
+                    </div>
+                    <div class="rule-value" data-i18n="points.rules.showcaseValue">+300</div>
+                </div>
+                <div class="rule-row">
+                    <div class="rule-info">
+                        <div class="rule-title" data-i18n="points.rules.feature">New feature</div>
+                        <div class="rule-hint" data-i18n="points.rules.featureHint">Starting reward</div>
+                    </div>
+                    <div class="rule-value" data-i18n="points.rules.featureValue">+500</div>
+                </div>
+                <div class="rule-row">
+                    <div class="rule-info">
+                        <div class="rule-title" data-i18n="points.rules.bugfix">Bug fix</div>
+                        <div class="rule-hint" data-i18n="points.rules.bugfixHint">From 250, depending on difficulty</div>
+                    </div>
+                    <div class="rule-value" data-i18n="points.rules.bugfixValue">+250</div>
+                </div>
+            </div>
+            <div class="rules-note" data-i18n="points.rules.note">Points are granted after review.</div>
+        `
+
+        I18n.apply(pane)
     }
 
     getPaneSignature(name)
@@ -1466,6 +1502,7 @@ export class Points
         const seen = new Set([ this.username ])
         const candidates = []
         const balanceByUsername = new Map(this.ranking.map((player) => [ player.username, player.balance ]))
+        const roleByUsername = new Map(this.ranking.map((player) => [ player.username, player.role ]))
         const onlineByUsername = new Map(this.online.players.map((player) => [ player.username, player ]))
 
         const push = (username, fallbackName, extra = {}) =>
@@ -1483,6 +1520,7 @@ export class Points
                 username: key,
                 name: online?.name || extra.name || fallbackName || key,
                 online: !!online,
+                admin: !!online?.admin || roleByUsername.get(key) === 'admin',
                 balance: balanceByUsername.has(key) ? balanceByUsername.get(key) : extra.balance,
                 recent: !!extra.recent,
             })
@@ -1554,7 +1592,7 @@ export class Points
             const items = matched.map((candidate) => /* html */`
                 <button class="picker-option js-picker-option" type="button" role="option" data-username="${escapeHtml(candidate.username)}">
                     <span class="dot${candidate.online ? ' is-online' : ''}" aria-hidden="true"></span>
-                    <span class="name">${escapeHtml(candidate.name)}<span class="handle">@${escapeHtml(candidate.username)}</span></span>
+                    <span class="name">${escapeHtml(candidate.name)}${candidate.admin ? adminTagHtml() : ''}<span class="handle">@${escapeHtml(candidate.username)}</span></span>
                     ${candidate.recent ? `<span class="tag">${I18n.t('points.recentTag')}</span>` : ''}
                     <span class="bal">${Number.isFinite(candidate.balance) ? Math.max(0, candidate.balance).toLocaleString('en-US') : '—'}</span>
                 </button>
@@ -1872,7 +1910,7 @@ export class Points
                         return /* html */`
                         <div class="online-row ${player.username === this.username ? 'is-me' : ''} ${player.rank <= 3 ? 'is-top' : ''}" data-username="${escapeHtml(player.username)}">
                             <span class="rank">${player.rank}</span>
-                            <span class="name"><span class="status${online ? ' is-online' : ''}"></span>${escapeHtml(player.name)}</span>
+                            <span class="name"><span class="status${online ? ' is-online' : ''}"></span>${player.role === 'admin' ? adminTagHtml() : ''}${escapeHtml(player.name)}</span>
                             <span class="tier" style="color: ${tier.color}">${tierIcon(tier.name)}<span class="tier-text">${I18n.t('points.level', { tier: tierLabel(tier.name), level: index + 1 })}</span></span>
                             <span class="value">${Number(player.balance).toLocaleString('en-US')}</span>
                         </div>
@@ -1978,6 +2016,12 @@ function tierIcon(name)
     const content = TIER_ICONS[name] || TIER_ICONS.Rookie
 
     return `<svg class="tier-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${content}</svg>`
+}
+
+// 管理员标：和段位一样的小胶囊，跟在用户名后面
+function adminTagHtml()
+{
+    return `<span class="admin-tag" title="${escapeHtml(I18n.t('points.adminTag'))}"><svg class="admin-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l7 3v6c0 4.2-2.8 7.6-7 9-4.2-1.4-7-4.8-7-9V6l7-3z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.8 11.6l2.2 2.2 4.2-4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>${escapeHtml(I18n.t('points.adminTag'))}</span>`
 }
 
 function transferReason(reason)

@@ -826,10 +826,10 @@ function resolveAccount(value)
     if(!username)
         return null
 
-    const row = db.prepare('SELECT username, display FROM users WHERE username = ?')
+    const row = db.prepare('SELECT username, display, role FROM users WHERE username = ?')
         .get(usernameKey(username))
 
-    return row ? { username: row.username, name: row.display } : null
+    return row ? { username: row.username, name: row.display, role: row.role || 'player' } : null
 }
 
 function readLedger(limit = LEDGER_LIMIT)
@@ -855,7 +855,7 @@ function readLedger(limit = LEDGER_LIMIT)
 function readLeaderboard(limit = 50)
 {
     return db.prepare(`
-        SELECT u.username, u.display, w.balance
+        SELECT u.username, u.display, u.role AS role, w.balance
         FROM users u JOIN wallets w ON w.username = u.username
         ORDER BY w.balance DESC, u.created_at ASC
         LIMIT ?
@@ -863,6 +863,7 @@ function readLeaderboard(limit = 50)
         rank: index + 1,
         username: row.username,
         name: row.display,
+        role: row.role || 'player',
         balance: Math.max(0, row.balance),
     }))
 }
@@ -967,6 +968,7 @@ async function apiPoints(request, response)
                 rank: rank.rank,
                 username: account.username,
                 name: account.nickname || account.username,
+                role: account.role || 'player',
                 balance,
             }
 

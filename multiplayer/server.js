@@ -207,6 +207,7 @@ function presenceList()
         name: player.name,
         tier: player.tier,
         level: player.level,
+        admin: !!player.admin,
         speed: Math.round(player.speed * 3.6),
         position: player.position,
     }))
@@ -297,6 +298,7 @@ wss.on('connection', (socket) =>
                 name: user.nickname || user.username,
                 tier: 'Rookie',
                 level: 1,
+                admin: user.role === 'admin',
                 speed: 0,
                 position: { x: 0, z: 0 },
                 socket,
