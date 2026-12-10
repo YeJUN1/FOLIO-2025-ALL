@@ -39,7 +39,6 @@ export class Character
 
         this.setVisual()
         this.setPhysical()
-        this.setAnimations()
         this.setInputs()
 
         this.game.ticker.events.on('tick', () =>
@@ -57,7 +56,30 @@ export class Character
 
     setVisual()
     {
-        const model = this.game.resources.characterModel.scene
+        // 角色模型约 6.5MB，改为进入后再加载：先挂一个空容器占位，
+        // 模型到位后由 setModel() 填进来，避免首屏等这个大文件。
+        this.modelGroup = new THREE.Group()
+
+        this.object = this.game.objects.add({
+            model: this.modelGroup
+        })
+        this.object3D = this.object.visual.object3D
+        this.object3D.visible = false
+
+        const resource = this.game.resources.characterModel
+
+        if(resource)
+            this.setModel(resource)
+    }
+
+    setModel(resource)
+    {
+        if(!resource || this.modelApplied)
+            return
+
+        this.modelApplied = true
+
+        const model = resource.scene
 
         // Prevent wrong culling with skinned meshes
         model.traverse((child) =>
@@ -66,11 +88,26 @@ export class Character
                 child.frustumCulled = false
         })
 
-        this.object = this.game.objects.add({
-            model: model
+        // 模型是后加进容器的，objects.add 当时只看到空容器，
+        // 这里补一遍材质与阴影处理
+        this.game.materials.updateObject(model)
+
+        model.traverse((child) =>
+        {
+            if(child.isMesh)
+            {
+                child.castShadow = true
+                child.receiveShadow = true
+            }
         })
-        this.object3D = this.object.visual.object3D
-        this.object3D.visible = false
+
+        this.modelGroup.add(model)
+
+        this.setAnimations(resource)
+
+        // 模型到位时如果人已经下车了，补上待机动作
+        if(this.active)
+            this.setAnimation('idle')
     }
 
     setPhysical()
@@ -103,9 +140,10 @@ export class Character
         this.position.copy(spawnPosition)
     }
 
-    setAnimations()
+    setAnimations(resource = this.game.resources.characterModel)
     {
-        const resource = this.game.resources.characterModel
+        if(!resource)
+            return
 
         this.mixer = new THREE.AnimationMixer(resource.scene)
 

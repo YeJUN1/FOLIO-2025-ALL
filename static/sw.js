@@ -5,7 +5,9 @@
 // - 其余同源静态资源（模型 / 贴图 / 字体 / 音频）：先返回缓存，后台静默更新
 // - 不缓存跨域、非 GET、Range 请求和超过 8MB 的文件
 
-const CACHE = 'folio-runtime-v1'
+// 构建时由 scripts/stamp-sw.mjs 把占位符替换成当次版本号，
+// 版本一变 activate 就会清掉旧缓存，避免回访用户缓存无限增长
+const CACHE = 'folio-runtime-__FOLIO_BUILD__'
 const MAX_BYTES = 8 * 1024 * 1024
 const INDEX_URL = new URL('index.html', self.registration.scope).href
 

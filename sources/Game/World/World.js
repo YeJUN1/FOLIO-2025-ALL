@@ -93,8 +93,9 @@ export class World
             this.areas = {}
             this.areasLoaded = false
             this.areasBuilding = false
-            this.spiderman = new Spiderman()
-            this.dog = new Dog()
+            // 蜘蛛侠 / 狗 / 玩家角色模型改为进入后渐进加载，先留空
+            this.spiderman = null
+            this.dog = null
             this.pandoraFence = new PandoraFence()
             this.territory = new Territory()
             this.agent = new Agent()
@@ -124,11 +125,26 @@ export class World
         const cb = '?cb=1'
 
         this.game.resourcesLoader.load([
+            // 角色模型最大（约 6.5MB），排在最前面先下载，下车时基本已就绪
+            [ 'characterModel', `character/character${suffix}.glb${cb}`, 'gltf' ],
             [ 'vehicle', `vehicle/revuelto${suffix}.glb${cb}`, 'gltf' ],
             [ 'areasModel', `areas/areas${suffix}.glb${cb}`, 'gltf' ],
+            [ 'spidermanModel', `spiderman/spiderman${suffix}.glb${cb}`, 'gltf' ],
+            [ 'dogModel', `dog/dog${suffix}.glb${cb}`, 'gltf' ],
         ]).then((resources) =>
         {
             this.game.resources = { ...resources, ...this.game.resources }
+
+            // 玩家角色：模型到位后填进 Character 的占位容器
+            if(resources.characterModel && this.game.character)
+                this.game.character.setModel(resources.characterModel)
+
+            // 纯装饰模型：资源到位再建，失败就不出现，不影响玩法
+            if(resources.spidermanModel && !this.spiderman)
+                this.spiderman = new Spiderman()
+
+            if(resources.dogModel && !this.dog)
+                this.dog = new Dog()
 
             if(this.visualVehicle && this.visualVehicle.__progressiveStub)
                 this.visualVehicle = new VisualVehicle(resources.vehicle.scene)
