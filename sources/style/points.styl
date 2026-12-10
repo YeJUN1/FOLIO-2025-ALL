@@ -48,6 +48,10 @@
             border-color var(--tier-color)
             transform translateY(-1px)
 
+    &.is-sync-error
+        .points-badge
+            border-color #ef5350
+
     .points-ring
         position relative
         width 44px
@@ -148,6 +152,25 @@
         &.is-visible
             opacity 1
             transform scale(1)
+
+    .points-net
+        position absolute
+        top -4px
+        left -4px
+        width 9px
+        height 9px
+        border-radius 999px
+        background #ef5350
+        box-shadow 0 0 0 2px #0b0e13, 0 0 8px #ef5350
+        opacity 0
+        transform scale(0.6)
+        transition opacity 0.2s, transform 0.2s
+        pointer-events none
+
+        .points-ui.is-offline &
+            opacity 1
+            transform scale(1)
+            animation net-pulse 1.6s ease-in-out infinite
 
     .points-float
         position absolute
@@ -334,6 +357,50 @@
                 font-weight 900
                 font-variant-numeric tabular-nums
 
+    .overview-newbie
+        display flex
+        flex-direction column
+        gap 4px
+        margin-top 10px
+        padding 12px 14px
+        background #ffb30012
+        border 1px solid #ffb3003d
+        border-radius 12px
+
+        .newbie-title
+            font-size 12px
+            font-weight 900
+            color #ffb300
+
+        .newbie-text
+            font-size 11px
+            line-height 1.6
+            color var(--muted)
+
+    .sync-error
+        display flex
+        align-items center
+        justify-content space-between
+        gap 10px
+        margin-bottom 10px
+        padding 8px 12px
+        background #ef535018
+        border 1px solid #ef535055
+        border-radius 10px
+        font-size 11px
+        color #ef9a9a
+
+        button
+            flex none
+            padding 5px 12px
+            background #ef5350
+            border none
+            border-radius 8px
+            color #fff
+            font-size 11px
+            font-weight 700
+            cursor pointer
+
     // ---- Stats ----
 
     .stat-list
@@ -398,6 +465,30 @@
         font-size 11px
         color var(--muted)
         text-align center
+
+    // ---- 管理员标（和段位并排的小胶囊）----
+
+    .admin-tag
+        display inline-flex
+        align-items center
+        gap 3px
+        margin-right 6px
+        padding 1px 7px 1px 5px
+        border 1px solid #ffca2873
+        border-radius 999px
+        background #ffca2814
+        color #ffca28
+        font-size 9px
+        font-weight 800
+        letter-spacing 0.4px
+        line-height 1.6
+        white-space nowrap
+        vertical-align middle
+
+        .admin-icon
+            width 11px
+            height 11px
+            flex none
 
     // ---- Ledger ----
 
@@ -545,6 +636,35 @@
             font-variant-numeric tabular-nums
             color var(--tier-color)
 
+    .transfer-self
+        display flex
+        align-items center
+        justify-content space-between
+        gap 10px
+        margin-bottom 12px
+        padding 0 2px
+
+        .label
+            font-size 10px
+            font-weight 700
+            letter-spacing 1px
+            text-transform uppercase
+            color var(--muted)
+
+        button
+            padding 4px 10px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 999px
+            color var(--text)
+            font-size 11px
+            font-weight 700
+            cursor pointer
+            transition border-color 0.15s
+
+            &:hover
+                border-color var(--tier-color)
+
     .transfer-section
         margin-bottom 12px
 
@@ -618,6 +738,148 @@
             background var(--tier-color)
             border-color var(--tier-color)
 
+    .transfer-picker
+        > .js-picker-toggle
+            width 100%
+            display flex
+            align-items center
+            justify-content space-between
+            gap 8px
+            padding 9px 12px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 10px
+            color var(--text)
+            font inherit
+            font-size 14px
+            font-weight 700
+            text-align left
+            cursor pointer
+            transition border-color 0.15s
+
+            &:hover, &[aria-expanded="true"]
+                border-color var(--tier-color)
+
+            &:disabled
+                opacity 0.5
+                cursor not-allowed
+
+        .picker-value
+            min-width 0
+            overflow hidden
+            text-overflow ellipsis
+            white-space nowrap
+
+            &.is-empty
+                color var(--muted)
+                font-weight 500
+
+        .picker-caret
+            flex none
+            width 0
+            height 0
+            border-left 4px solid transparent
+            border-right 4px solid transparent
+            border-top 5px solid var(--muted)
+
+    .transfer-menu
+        margin-top 6px
+        padding 0 6px 6px
+        background #12161c
+        border 1px solid var(--border)
+        border-radius 10px
+
+        &[hidden]
+            display none
+
+        input
+            width 100%
+            box-sizing border-box
+            margin 6px 0
+            padding 8px 10px
+            background var(--surface-2)
+            border 1px solid var(--border)
+            border-radius 8px
+            color var(--text)
+            font inherit
+            font-size 12px
+            outline none
+
+            &:focus
+                border-color var(--tier-color)
+
+    .picker-options
+        max-height 220px
+        overflow-y auto
+
+    .picker-option
+        width 100%
+        display flex
+        align-items center
+        gap 8px
+        padding 8px 10px
+        background none
+        border none
+        border-radius 8px
+        color var(--text)
+        font inherit
+        font-size 12px
+        text-align left
+        cursor pointer
+
+        &:hover, &:focus-visible
+            background #ffffff0d
+            outline none
+
+        .dot
+            flex none
+            width 6px
+            height 6px
+            border-radius 999px
+            background #666d78
+
+            &.is-online
+                background #4caf50
+
+        .name
+            flex 1
+            min-width 0
+            display flex
+            align-items baseline
+            gap 6px
+            overflow hidden
+
+            .handle
+                color var(--muted)
+                font-size 10px
+                overflow hidden
+                text-overflow ellipsis
+                white-space nowrap
+
+        .tag
+            flex none
+            padding 1px 6px
+            border 1px solid var(--border)
+            border-radius 999px
+            font-size 9px
+            font-weight 700
+            color var(--tier-color)
+
+        .bal
+            flex none
+            font-size 11px
+            font-variant-numeric tabular-nums
+            color var(--muted)
+
+        &.is-direct
+            color var(--tier-color)
+
+    .picker-empty
+        padding 10px
+        font-size 11px
+        color var(--muted)
+        text-align center
+
     .transfer-target
         input
             width 100%
@@ -683,6 +945,11 @@
                 opacity 0.35
                 cursor not-allowed
 
+            &.is-confirm
+                background #ffb300
+                color #1a1200
+                box-shadow 0 0 0 2px #ffb30055
+
     .transfer-quick
         display flex
         gap 6px
@@ -716,6 +983,9 @@
 
         &.is-pending
             color var(--tier-color)
+
+        &.is-confirm
+            color #ffb300
 
     .mint-section
         margin-top 14px
@@ -829,6 +1099,18 @@
         &.is-me
             border-color var(--tier-color)
             background #ffffff0d
+
+        &.is-clickable
+            cursor pointer
+            transition border-color 0.15s, background 0.15s
+
+            &:hover
+                border-color var(--tier-color)
+                background #ffffff0d
+
+            &:focus-visible
+                outline 2px solid var(--tier-color)
+                outline-offset 1px
 
         .rank
             font-size 12px
@@ -953,3 +1235,9 @@
 
         .points-panel
             max-height 80vh
+
+@keyframes net-pulse
+    0%, 100%
+        opacity 1
+    50%
+        opacity 0.35

@@ -21,7 +21,7 @@
 //   GET  /api/ping                                       -> { ok, service }（登录界面的状态灯用）
 //   POST /api/progress   Header: Bearer + { progress }    -> { ok }
 // 积分（账号就是积分账户，仅登录后可用）：
-//   GET  /api/points                     Header: Bearer  -> { ok, user, balance, ledger }
+//   GET  /api/points[?leaderboard=1]     Header: Bearer  -> { ok, user, balance, ledger [, leaderboard] }
 //   GET  /api/points/leaderboard         Header: Bearer  -> { ok, players, count, me }
 //   POST /api/points/transfer            { to, amount }  -> { ok, amount, balance, peer }
 //   POST /api/points/mint                { to?, amount } -> { ok, amount, balance, target }（仅管理员）
@@ -159,7 +159,10 @@ const LOGIN_MAX_FAILS = 10
 const LOGIN_FAIL_WINDOW = 15 * 60 * 1000
 
 // 存档放在同目录的 data.db，跟代码分开，删代码不会顺手删掉账号。
-const DB_FILE = path.join(currentDirectory, 'data.db')
+// ACCOUNT_DB_FILE 只给测试用，指向临时库，避免污染真实账号数据。
+const DB_FILE = process.env.ACCOUNT_DB_FILE
+    ? path.resolve(process.env.ACCOUNT_DB_FILE)
+    : path.join(currentDirectory, 'data.db')
 
 function addMissingColumns()
 {
@@ -227,6 +230,7 @@ try
 
         CREATE INDEX IF NOT EXISTS sessions_username ON sessions (username);
         CREATE INDEX IF NOT EXISTS point_ledger_at ON point_ledger (at);
+        CREATE INDEX IF NOT EXISTS wallets_balance ON wallets (balance);
     `)
 
     addMissingColumns()
@@ -405,7 +409,9 @@ function sameHash(left, right)
 // 没有盐的哈希等于给了别人一张对照表：数据库一旦泄露，弱密码会被立刻反查出来。
 // 所以这里掺一把只存在服务器上的密钥（pepper）：光拿到数据库算不出任何东西，
 // 必须连这把密钥一起偷走才行。密钥单独存文件，不进代码、不进 git。
-const PEPPER_FILE = path.join(currentDirectory, 'password-pepper.txt')
+const PEPPER_FILE = process.env.ACCOUNT_PEPPER_FILE
+    ? path.resolve(process.env.ACCOUNT_PEPPER_FILE)
+    : path.join(currentDirectory, 'password-pepper.txt')
 
 function loadPepper()
 {
@@ -820,10 +826,10 @@ function resolveAccount(value)
     if(!username)
         return null
 
-    const row = db.prepare('SELECT username, display FROM users WHERE username = ?')
+    const row = db.prepare('SELECT username, display, role FROM users WHERE username = ?')
         .get(usernameKey(username))
 
-    return row ? { username: row.username, name: row.display } : null
+    return row ? { username: row.username, name: row.display, role: row.role || 'player' } : null
 }
 
 function readLedger(limit = LEDGER_LIMIT)
@@ -846,19 +852,42 @@ function readLedger(limit = LEDGER_LIMIT)
     }))
 }
 
-function readLeaderboard()
+function readLeaderboard(limit = 50)
 {
     return db.prepare(`
-        SELECT u.username, u.display, w.balance
+        SELECT u.username, u.display, u.role AS role, w.balance
         FROM users u JOIN wallets w ON w.username = u.username
         ORDER BY w.balance DESC, u.created_at ASC
-        LIMIT 100
-    `).all().map((row, index) => ({
+        LIMIT ?
+    `).all(limit).map((row, index) => ({
         rank: index + 1,
         username: row.username,
         name: row.display,
+        role: row.role || 'player',
         balance: Math.max(0, row.balance),
     }))
+}
+
+// 自己的名次与总人数：不依赖前 N 名列表，100 名开外也能显示正确排名
+function readRank(username, balance)
+{
+    // 与 readLeaderboard 的排序保持一致：余额高的在前，同分按注册时间早的在前
+    const total = db.prepare(`
+        SELECT COUNT(*) AS count
+        FROM users u JOIN wallets w ON w.username = u.username
+    `).get()
+
+    const above = db.prepare(`
+        SELECT COUNT(*) AS count
+        FROM users u JOIN wallets w ON w.username = u.username
+        WHERE w.balance > ?
+           OR (w.balance = ? AND u.created_at < (SELECT created_at FROM users WHERE username = ?))
+    `).get(balance, balance, username)
+
+    return {
+        rank: Number(above ? above.count : 0) + 1,
+        count: Number(total ? total.count : 0),
+    }
 }
 
 // 积分改动必须整笔成功或整笔作废，余额和流水不能各写一半
@@ -888,6 +917,7 @@ function withTransaction(callback)
 }
 
 // GET /api/points：自己的余额 / 管理员身份 / 最近公共流水
+// ?leaderboard=1 时把总榜一起带回来，客户端轮询只发一个请求就够
 async function apiPoints(request, response)
 {
     if(!db)
@@ -898,12 +928,59 @@ async function apiPoints(request, response)
     if(!account)
         return
 
-    sendJson(response, 200, {
+    let params
+
+    try
+    {
+        params = new URL(request.url, 'http://localhost').searchParams
+    }
+    catch
+    {
+        params = new URLSearchParams()
+    }
+
+    // brief：面板关着时的轻量轮询，只回余额 + 自己的名次，不拉流水和总榜
+    const brief = params.get('brief') === '1'
+    const withLeaderboard = params.get('leaderboard') === '1'
+    const balance = getBalance(account.username)
+    const payload = {
         ok: true,
         user: account,
-        balance: getBalance(account.username),
-        ledger: readLedger(),
-    })
+        balance,
+    }
+
+    if(brief)
+    {
+        const rank = readRank(account.username, balance)
+
+        payload.rank = rank.rank
+        payload.count = rank.count
+    }
+    else
+    {
+        payload.ledger = readLedger()
+
+        if(withLeaderboard)
+        {
+            const players = readLeaderboard()
+            const rank = readRank(account.username, balance)
+            const me = players.find((player) => player.username === account.username) || {
+                rank: rank.rank,
+                username: account.username,
+                name: account.nickname || account.username,
+                role: account.role || 'player',
+                balance,
+            }
+
+            payload.leaderboard = {
+                players,
+                count: rank.count,
+                me,
+            }
+        }
+    }
+
+    sendJson(response, 200, payload)
 }
 
 // GET /api/points/leaderboard：全部账号的总榜（含离线账号）
@@ -918,12 +995,19 @@ async function apiPointsLeaderboard(request, response)
         return
 
     const players = readLeaderboard()
-    const mine = players.find((player) => player.username === account.username) || null
+    const balance = getBalance(account.username)
+    const rank = readRank(account.username, balance)
+    const mine = players.find((player) => player.username === account.username) || {
+        rank: rank.rank,
+        username: account.username,
+        name: account.nickname || account.username,
+        balance,
+    }
 
     sendJson(response, 200, {
         ok: true,
         players,
-        count: players.length,
+        count: rank.count,
         me: mine,
     })
 }
