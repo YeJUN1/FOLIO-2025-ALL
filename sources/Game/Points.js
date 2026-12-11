@@ -164,12 +164,27 @@ export class Points
 
             <div class="points-panel js-points-panel">
                 <header class="points-head">
+                    <span class="profile-avatar js-profile-avatar">P</span>
                     <div class="titles">
-                        <div class="title" data-i18n="points.title">Points</div>
+                        <div class="title-row">
+                            <span class="title js-profile-name">Player</span>
+                            <button class="profile-rename js-profile-rename" title="改名">&#9998;</button>
+                            <button class="profile-rename profile-del js-profile-del" title="删除账号">&#128465;</button>
+                        </div>
                         <div class="sub js-points-sub">Rookie · 0 / 400</div>
+                    </div>
+                    <div class="profile-level">
+                        <span class="profile-level-num js-profile-level">1</span>
+                        <span class="profile-level-label">LV</span>
                     </div>
                     <button class="points-close js-points-close" data-i18n-aria="points.close">&#215;</button>
                 </header>
+                <div class="profile-track"><span class="profile-fill js-profile-fill"></span></div>
+                <form class="profile-form js-profile-form" hidden>
+                    <input class="js-profile-input" maxlength="16" autocomplete="off" spellcheck="false" placeholder="2~16 位，中文/字母/数字/_/-">
+                    <button type="submit">保存</button>
+                    <button type="button" class="js-profile-cancel">取消</button>
+                </form>
                 <nav class="points-tabs">
                     <button class="js-points-tab is-active" data-pane="overview" data-i18n="points.tab.overview">Overview</button>
                     <button class="js-points-tab" data-pane="rankings" data-i18n="points.tab.rankings">Rankings</button>
@@ -200,6 +215,14 @@ export class Points
         this.floatElement = this.element.querySelector('.js-points-float')
         this.panelElement = this.element.querySelector('.js-points-panel')
         this.subElement = this.element.querySelector('.js-points-sub')
+        this.profileNameElement = this.element.querySelector('.js-profile-name')
+        this.profileAvatarElement = this.element.querySelector('.js-profile-avatar')
+        this.profileLevelElement = this.element.querySelector('.js-profile-level')
+        this.profileFillElement = this.element.querySelector('.js-profile-fill')
+        this.profileRenameElement = this.element.querySelector('.js-profile-rename')
+        this.profileFormElement = this.element.querySelector('.js-profile-form')
+        this.profileInputElement = this.element.querySelector('.js-profile-input')
+        this.profileDelElement = this.element.querySelector('.js-profile-del')
         this.bodyElement = this.element.querySelector('.js-points-body')
         this.tabElements = [ ...this.element.querySelectorAll('.js-points-tab') ]
         this.paneElements = [ ...this.element.querySelectorAll('.js-points-pane') ]
@@ -222,6 +245,69 @@ export class Points
         {
             event.preventDefault()
             this.togglePanel(false)
+        })
+
+        this.profileRenameElement.addEventListener('click', (event) =>
+        {
+            event.preventDefault()
+            this.profileFormElement.hidden = false
+            this.profileInputElement.value = this.nickname || this.username
+            this.profileInputElement.focus()
+            this.profileInputElement.select()
+        })
+
+        this.profileFormElement.querySelector('.js-profile-cancel').addEventListener('click', () =>
+        {
+            this.profileFormElement.hidden = true
+        })
+
+        this.profileFormElement.addEventListener('submit', (event) =>
+        {
+            event.preventDefault()
+            this.submitRename()
+        })
+
+        // 删除账号：连问两次，第二次还点确定才真的删；删完头像位置炸一下再回登录
+        this.profileDelElement.addEventListener('click', async (event) =>
+        {
+            event.preventDefault()
+
+            const confirmText = '你确定吗，这是删除账号！！！'
+
+            // 连问两次：删除不可逆，避免手滑
+            if(!await this.confirmDelete(confirmText))
+                return
+
+            if(!await this.confirmDelete(confirmText))
+                return
+
+            try
+            {
+                const response = await fetch('/api/account/delete', {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${this.account.getToken()}` },
+                })
+
+                const data = await response.json().catch(() => ({}))
+
+                if(!response.ok)
+                {
+                    this.toast?.('删除失败')
+                    return
+                }
+
+                this.playAvatarEaster()
+
+                this.toast?.(data.adminNameKept
+                    ? '账号已删除；这个名字还在管理员名单里，重新注册可恢复权限'
+                    : '账号已删除')
+
+                window.setTimeout(() => this.account.logout(), 2600)
+            }
+            catch
+            {
+                this.toast?.('网络错误，删除失败')
+            }
         })
 
         for(const tab of this.tabElements)
@@ -272,6 +358,7 @@ export class Points
         this.nickname = account.user.nickname || account.user.username
         this.isAdmin = account.user.role === 'admin'
         this.pointsReady = true
+        this.renderProfile()
 
         this.setNetwork()
         this.refreshPoints()
@@ -750,6 +837,112 @@ export class Points
             : `${this.state.balance.toLocaleString('en-US')} · ${I18n.t('points.maxTier')}`
 
         this.subElement.textContent = `${tierLabel(tier.name)} · ${nextText}`
+
+        // 主页头部：等级、进度条、头像配色
+        this.profileLevelElement.textContent = index + 1
+        this.profileFillElement.style.width = `${(within * 100).toFixed(1)}%`
+        this.profileAvatarElement.style.setProperty('--tier-color', color)
+    }
+
+    // 刷新主页头部的昵称与首字母头像（彩蛋播完也回到这里）
+    renderProfile()
+    {
+        const name = this.nickname || this.username || 'Player'
+        this.profileNameElement.textContent = name
+        this.profileAvatarElement.textContent = name.slice(0, 1).toUpperCase()
+    }
+
+    // 游戏内确认弹窗：返回 Promise<boolean>
+    confirmDelete(text)
+    {
+        return new Promise((resolve) =>
+        {
+            const mask = document.createElement('div')
+            mask.className = 'points-confirm'
+            mask.innerHTML = `
+                <div class="points-confirm-box">
+                    <p class="points-confirm-text">${text}</p>
+                    <div class="points-confirm-actions">
+                        <button type="button" class="points-confirm-cancel">取消</button>
+                        <button type="button" class="points-confirm-ok">确定</button>
+                    </div>
+                </div>`
+
+            const close = (result) =>
+            {
+                mask.remove()
+                resolve(result)
+            }
+
+            mask.addEventListener('click', (event) => event.stopPropagation())
+            mask.querySelector('.points-confirm-cancel').addEventListener('click', () => close(false))
+            mask.querySelector('.points-confirm-ok').addEventListener('click', () => close(true))
+
+            this.panelElement.appendChild(mask)
+        })
+    }
+
+    // 彩蛋：头像位置播放一次维什戴尔动图，播完换回首字母
+    playAvatarEaster()
+    {
+        if(this.easterTimer)
+            window.clearTimeout(this.easterTimer)
+
+        // 加上时间戳，保证每次点击都从头重播，而不是停在缓存里的最后一帧
+        this.profileAvatarElement.innerHTML = `<img src="/easter/vishel.gif?t=${Date.now()}" alt="" draggable="false">`
+
+        // 83 帧 × 30ms ≈ 2.5 秒，播完把首字母头像换回来
+        this.easterTimer = window.setTimeout(() =>
+        {
+            this.easterTimer = null
+            this.renderProfile()
+        }, 2600)
+    }
+
+    async submitRename()
+    {
+        const next = this.profileInputElement.value.trim()
+
+        if(!/^[\u4e00-\u9fa5A-Za-z0-9_-]{2,16}$/.test(next))
+        {
+            this.toast?.('2~16 位，只能中文、字母、数字、_ 或 -')
+            return
+        }
+
+        if(next.toLowerCase() === this.username)
+        {
+            this.profileFormElement.hidden = true
+            return
+        }
+
+        try
+        {
+            const response = await fetch('/api/rename', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${this.account.getToken()}`,
+                },
+                body: JSON.stringify({ name: next }),
+            })
+
+            const data = await response.json().catch(() => ({}))
+
+            if(!response.ok)
+            {
+                this.toast?.(data.error === 'registered' ? '这个名字已经被占用了' : '改名失败')
+                return
+            }
+
+            this.username = data.user.username
+            this.nickname = data.user.nickname || next
+            this.profileFormElement.hidden = true
+            this.renderProfile()
+        }
+        catch
+        {
+            this.toast?.('网络错误，改名失败')
+        }
     }
 
     renderHud()
