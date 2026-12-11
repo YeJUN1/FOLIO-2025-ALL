@@ -953,3 +953,193 @@
 
         .points-panel
             max-height 80vh
+
+// ---- 个人主页头部（徽章展开后的主页）----
+.points-ui
+    .points-head
+        align-items center
+        gap 12px
+
+        .profile-avatar
+            flex 0 0 64px
+            width 64px
+            height 64px
+            display flex
+            align-items center
+            justify-content center
+            border-radius 50%
+            overflow hidden
+            font-size 24px
+            font-weight 800
+            color #0b0e13
+            background var(--tier-color, #7cb342)
+            box-shadow 0 0 0 3px #ffffff10
+
+            img
+                display block
+                width 100%
+                height 100%
+                object-fit cover
+                user-select none
+
+        .titles
+            flex 1
+            min-width 0
+
+        .title-row
+            display flex
+            align-items center
+            gap 8px
+
+        .title
+            font-size 20px
+            font-weight 900
+            letter-spacing -0.3px
+            max-width 230px
+            overflow hidden
+            text-overflow ellipsis
+            white-space nowrap
+
+        .profile-rename
+            width 22px
+            height 22px
+            display flex
+            align-items center
+            justify-content center
+            border-radius 7px
+            background transparent
+            border 1px solid var(--border)
+            color var(--muted)
+            font-size 12px
+            line-height 1
+            cursor pointer
+            transition 0.15s
+
+            &:hover
+                color var(--text)
+                background var(--surface-2)
+
+        .profile-level
+            display flex
+            flex-direction column
+            align-items center
+            line-height 1
+            padding 0 2px
+
+            .profile-level-num
+                font-size 20px
+                font-weight 900
+                color var(--tier-color, #7cb342)
+
+            .profile-level-label
+                font-size 9px
+                letter-spacing 1px
+                color var(--muted)
+
+    .profile-track
+        height 4px
+        margin 0 18px 2px
+        border-radius 999px
+        background var(--surface-2)
+        overflow hidden
+
+        .profile-fill
+            display block
+            height 100%
+            width 0
+            border-radius 999px
+            background var(--tier-color, #7cb342)
+            transition width 0.6s cubic-bezier(0.22, 1, 0.36, 1)
+
+    .profile-del
+        &:hover
+            color #ff6b81
+            border-color #ff6b8166
+
+    .profile-form
+        display flex
+        gap 6px
+        padding 10px 18px 0
+
+        &[hidden]
+            display none
+
+        input
+            flex 1
+            min-width 0
+            padding 7px 10px
+            border-radius 9px
+            border 1px solid var(--border)
+            background var(--surface-2)
+            color var(--text)
+            font inherit
+            outline none
+
+        button
+            padding 0 12px
+            border-radius 9px
+            border 1px solid var(--border)
+            background var(--surface-2)
+            color var(--text)
+            font inherit
+            font-size 12px
+            cursor pointer
+
+// ---- 删除账号确认弹窗（游戏内样式，替代浏览器原生 confirm）----
+.points-ui
+    .points-confirm
+        position absolute
+        inset 0
+        display flex
+        align-items center
+        justify-content center
+        padding 20px
+        background rgba(8, 10, 14, 0.8)
+        backdrop-filter blur(6px)
+        z-index 30
+
+        .points-confirm-box
+            width 100%
+            max-width 300px
+            padding 20px 20px 16px
+            border-radius 14px
+            background #1b2027
+            border 1px solid #ff6b8166
+            box-shadow 0 18px 48px #00000080
+            text-align center
+
+        .points-confirm-text
+            margin 0 0 16px
+            font-size 14px
+            font-weight 700
+            line-height 1.6
+            color #ff8a9b
+
+        .points-confirm-actions
+            display flex
+            gap 10px
+            justify-content center
+
+        button
+            padding 8px 18px
+            border-radius 9px
+            border 1px solid var(--border)
+            font inherit
+            font-size 12px
+            cursor pointer
+            transition 0.15s
+
+        .points-confirm-cancel
+            background var(--surface-2)
+            color var(--muted)
+
+            &:hover
+                color var(--text)
+
+        .points-confirm-ok
+            background #e5484d
+            border-color #e5484d
+            color #fff
+
+            &:hover
+                background #f5636a
