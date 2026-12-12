@@ -158,6 +158,23 @@ const REGISTER_IP_HOURLY_LIMIT = 30
 const LOGIN_MAX_FAILS = 10
 const LOGIN_FAIL_WINDOW = 15 * 60 * 1000
 
+// —— 安全测试专用（security-test 分支，禁止合并到 main）——
+// 用途：在朋友授权的测试服上演示「拿到测试入口就能把 A 的积分转给 B」。
+// 三重保险，缺一不可：
+//   1. 不设置下面两个环境变量，接口等同于不存在（一律 404）
+//   2. 请求头必须带对 X-Security-Test-Token
+//   3. from / to 都必须落在 SECURITY_TEST_ACCOUNTS 白名单里（只放测试账号）
+// 测试结束请删除本分支；不要合进 main，也不要在正式环境设置这几个变量。
+const SECURITY_TEST_TOKEN = String(process.env.SECURITY_TEST_TOKEN || '')
+const SECURITY_TEST_ACCOUNTS = new Set(
+    String(process.env.SECURITY_TEST_ACCOUNTS || '')
+        .split(',')
+        .map((name) => cleanUsername(name))
+        .filter(Boolean)
+        .map((name) => usernameKey(name))
+)
+const SECURITY_TEST_AUDIT_FILE = path.join(currentDirectory, 'security-test-audit.log')
+
 // 存档放在同目录的 data.db，跟代码分开，删代码不会顺手删掉账号。
 const DB_FILE = path.join(currentDirectory, 'data.db')
 
@@ -1051,6 +1068,131 @@ async function apiPointsTransfer(request, response)
     })
 }
 
+// POST /api/security-test/transfer { from, to, amount }
+// 安全测试专用：不需要 from 的密码或 token，直接把 from 的余额转给 to。
+// 未设置 SECURITY_TEST_TOKEN / SECURITY_TEST_ACCOUNTS 时，这个接口不存在。
+async function apiSecurityTestTransfer(request, response)
+{
+    if(!db || !SECURITY_TEST_TOKEN || SECURITY_TEST_ACCOUNTS.size === 0)
+        return sendJson(response, 404, { error: 'notFound' })
+
+    const provided = String(request.headers['x-security-test-token'] || '')
+
+    // 长度不等时不要调 timingSafeEqual，它会抛异常
+    if(provided.length !== SECURITY_TEST_TOKEN.length
+        || !crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(SECURITY_TEST_TOKEN)))
+        return sendJson(response, 404, { error: 'notFound' })
+
+    const body = await readJsonBody(request)
+    const from = resolveAccount(body && body.from)
+    const to = resolveAccount(body && body.to)
+    const amount = Math.round(Number(body && body.amount))
+    const ip = request.socket.remoteAddress || 'unknown'
+
+    const audit = (result) =>
+    {
+        const line = JSON.stringify({
+            at: new Date().toISOString(),
+            ip,
+            from: from ? from.username : String((body && body.from) || ''),
+            to: to ? to.username : String((body && body.to) || ''),
+            amount,
+            result,
+        })
+
+        try
+        {
+            fs.appendFileSync(SECURITY_TEST_AUDIT_FILE, line + '\n')
+        }
+        catch
+        {
+            // 审计日志写不进去也不能影响测试本身
+        }
+
+        console.log(`🧪 [security-test] ${line}`)
+    }
+
+    if(!from || !to)
+    {
+        audit('notRegistered')
+        return sendJson(response, 404, { error: 'notRegistered' })
+    }
+
+    // 只允许动白名单里的测试账号，普通玩家账号一律拒绝
+    if(!SECURITY_TEST_ACCOUNTS.has(usernameKey(from.username)) || !SECURITY_TEST_ACCOUNTS.has(usernameKey(to.username)))
+    {
+        audit('notTestAccount')
+        return sendJson(response, 403, { error: 'notTestAccount' })
+    }
+
+    if(from.username === to.username)
+    {
+        audit('self')
+        return sendJson(response, 400, { error: 'self' })
+    }
+
+    if(!Number.isFinite(amount) || amount <= 0 || amount > MAX_POINTS)
+    {
+        audit('amount')
+        return sendJson(response, 400, { error: 'amount' })
+    }
+
+    let result
+
+    try
+    {
+        result = withTransaction(() =>
+        {
+            ensureWallet(from.username)
+            ensureWallet(to.username)
+
+            const sender = db.prepare('SELECT balance FROM wallets WHERE username = ?').get(from.username)
+            const senderBalance = Math.max(0, sender ? sender.balance : 0)
+
+            if(senderBalance < amount)
+                return { error: 'balance' }
+
+            const receiver = db.prepare('SELECT balance FROM wallets WHERE username = ?').get(to.username)
+            const targetBalance = Math.max(0, receiver ? receiver.balance : 0) + amount
+            const now = Date.now()
+
+            db.prepare('UPDATE wallets SET balance = ?, updated_at = ? WHERE username = ?')
+                .run(senderBalance - amount, now, from.username)
+            db.prepare('UPDATE wallets SET balance = ?, updated_at = ? WHERE username = ?')
+                .run(targetBalance, now, to.username)
+            db.prepare(`
+                INSERT INTO point_ledger (at, kind, from_username, to_username, amount, balance_after)
+                VALUES (?, 'transfer', ?, ?, ?, ?)
+            `).run(now, from.username, to.username, amount, targetBalance)
+
+            return { balance: senderBalance - amount, targetBalance }
+        })
+    }
+    catch(error)
+    {
+        console.error('安全测试转账失败：', error)
+        audit('server')
+        return sendJson(response, 500, { error: 'server' })
+    }
+
+    if(result.error === 'balance')
+    {
+        audit('balance')
+        return sendJson(response, 400, { error: 'balance' })
+    }
+
+    notifyMultiplayer([ from.username, to.username ])
+    audit('ok')
+
+    sendJson(response, 200, {
+        ok: true,
+        amount,
+        balance: result.balance,
+        targetBalance: result.targetBalance,
+        peer: to,
+    })
+}
+
 // POST /api/points/mint：管理员给任意用户名加分（不填 to 就是给自己）
 async function apiPointsMint(request, response)
 {
@@ -1270,6 +1412,10 @@ function handleRequest(request, response)
 
     if(request.method === 'POST' && pathname === '/api/points/mint')
         return route(apiPointsMint)(request, response)
+
+    // 安全测试专用：未配置环境变量时等同于不存在（404）
+    if(request.method === 'POST' && pathname === '/api/security-test/transfer')
+        return route(apiSecurityTestTransfer)(request, response)
 
     if(request.method === 'GET' && pathname === '/api/accounts')
         return route(apiAccounts)(request, response)
