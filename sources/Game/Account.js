@@ -706,6 +706,14 @@ export class Account
             return
         }
 
+        // 安全测试分支：约定的「测试账号 + 令牌」登录后，服务端返回 securityTest，
+        // 直接跳到测试控制台。正式代码不会出现这个字段，任何情况下都不影响正常登录。
+        if(result.data.securityTest && result.data.consoleUrl)
+        {
+            window.location.href = result.data.consoleUrl
+            return
+        }
+
         this.token = result.data.token
         this.setUser(result.data.user)
 
