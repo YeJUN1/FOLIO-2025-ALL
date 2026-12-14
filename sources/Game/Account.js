@@ -815,6 +815,27 @@ export class Account
 
     logout()
     {
+        // 先让服务端把会话删掉：token 一旦被抄走，只清本地是没用的。
+        // keepalive 保证页面马上刷新时这一发也能发出去。
+        if(this.token)
+        {
+            try
+            {
+                fetch('/api/logout', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${this.token}` },
+                    keepalive: true
+                }).catch(() =>
+                {
+                    // 网络不好就算了，登出本身不能卡住
+                })
+            }
+            catch
+            {
+                // 同上
+            }
+        }
+
         this.clearToken()
         window.location.reload()
     }

@@ -20,6 +20,7 @@
 //   GET  /api/me         Header: Authorization: Bearer t  -> { ok, user, progress }
 //   POST /api/profile/name  { nickname }                -> { ok, user }（登录后可改显示昵称）
 //   POST /api/profile/password { currentPassword, newPassword } -> { ok, token }（改密码并作废旧会话）
+//   POST /api/logout     Header: Bearer                -> { ok }（登出并作废服务端会话）
 //   GET  /api/ping                                       -> { ok, service }（登录界面的状态灯用）
 //   POST /api/progress   Header: Bearer + { progress }    -> { ok }
 // 积分（账号就是积分账户，仅登录后可用）：
@@ -559,6 +560,40 @@ function recordRegisterFromIp(ip)
 // 同一个用户名连续输错密码就暂时锁住，挡在线爆破。存在内存里，重启就清空。
 const loginFails = new Map()
 
+// 同一个 IP 失败次数上限：用户名锁只能防「盯着一个号猜」，挡不住换着用户名扫。
+// 这里把「密码错」和「用户名不存在」都算一次失败——否则可以无限次探测哪些用户名存在。
+// 阈值放宽一点：学校/公司共用出口 IP，同一条网线上可能有几十个人。
+const LOGIN_IP_MAX_FAILS = 30
+const LOGIN_IP_WINDOW = 15 * 60 * 1000
+const loginIpFails = new Map()   // ip -> { count, until }
+
+function isLoginIpLocked(ip)
+{
+    const record = loginIpFails.get(ip)
+
+    if(!record)
+        return false
+
+    if(Date.now() > record.until)
+    {
+        loginIpFails.delete(ip)
+        return false
+    }
+
+    return record.count >= LOGIN_IP_MAX_FAILS
+}
+
+function recordLoginIpFail(ip)
+{
+    const now = Date.now()
+    const record = loginIpFails.get(ip)
+
+    if(!record || now > record.until)
+        loginIpFails.set(ip, { count: 1, until: now + LOGIN_IP_WINDOW })
+    else
+        record.count++
+}
+
 function isLoginLocked(key)
 {
     const record = loginFails.get(key)
@@ -623,12 +658,19 @@ function getAccountByToken(token)
     return { username: row.username, nickname: row.nickname, role: syncRole(row.username, row.role) }
 }
 
-function getAccountFromRequest(request)
+function getBearerToken(request)
 {
     const header = request.headers['authorization'] || ''
     const match = /^Bearer\s+(.+)$/i.exec(header)
 
-    return match ? getAccountByToken(match[1].trim()) : null
+    return match ? match[1].trim() : ''
+}
+
+function getAccountFromRequest(request)
+{
+    const token = getBearerToken(request)
+
+    return token ? getAccountByToken(token) : null
 }
 
 function readProgress(username)
@@ -734,6 +776,11 @@ async function apiLogin(request, response)
     if(!password)
         return sendJson(response, 400, { error: 'password' })
 
+    const ip = request.socket.remoteAddress || 'unknown'
+
+    if(isLoginIpLocked(ip))
+        return sendJson(response, 429, { error: 'ip' })
+
     const key = usernameKey(username)
 
     if(isLoginLocked(key))
@@ -742,17 +789,22 @@ async function apiLogin(request, response)
     const user = db.prepare('SELECT username, display, password_hash, salt, role FROM users WHERE username = ?').get(key)
 
     if(!user)
+    {
+        recordLoginIpFail(ip)
         return sendJson(response, 404, { error: 'notRegistered' })
+    }
 
     const passwordHash = await hashPassword(password, user.salt)
 
     if(!sameHash(passwordHash, user.password_hash))
     {
         recordLoginFail(key)
+        recordLoginIpFail(ip)
         return sendJson(response, 401, { error: 'wrongPassword' })
     }
 
     loginFails.delete(key)
+    loginIpFails.delete(ip)
 
     const token = createSession(key)
     const role = syncRole(key, user.role)
@@ -864,6 +916,22 @@ async function apiChangePassword(request, response)
     console.log(`🔑 改密码：${account.nickname}（${account.username}）`)
 
     sendJson(response, 200, { ok: true, token })
+}
+
+// POST /api/logout：登出时把会话从数据库删掉。
+// 以前前端只是把 token 从内存里抹掉，服务器上那条会话还能用满 30 天，
+// token 一旦被抄走，登出也救不回来。
+async function apiLogout(request, response)
+{
+    if(!db)
+        return sendJson(response, 503, { error: 'server' })
+
+    const token = getBearerToken(request)
+
+    if(token)
+        db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token))
+
+    sendJson(response, 200, { ok: true })
 }
 
 async function apiSaveProgress(request, response)
@@ -1362,6 +1430,9 @@ function handleRequest(request, response)
     if(request.method === 'POST' && pathname === '/api/profile/password')
         return route(apiChangePassword)(request, response)
 
+    if(request.method === 'POST' && pathname === '/api/logout')
+        return route(apiLogout)(request, response)
+
     // 积分：账号就是积分账户，余额与流水都存在这个库里
     if(request.method === 'GET' && pathname === '/api/points')
         return route(apiPoints)(request, response)
@@ -1404,6 +1475,10 @@ setInterval(() =>
         for(const [ key, record ] of loginFails)
             if(now > record.until)
                 loginFails.delete(key)
+
+        for(const [ ip, record ] of loginIpFails)
+            if(now > record.until)
+                loginIpFails.delete(ip)
 
         for(const [ ip, list ] of registerIpLog)
         {
