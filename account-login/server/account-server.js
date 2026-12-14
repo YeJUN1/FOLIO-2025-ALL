@@ -19,6 +19,7 @@
 //   POST /api/login     { username, password }            -> { ok, token, user, progress }
 //   GET  /api/me         Header: Authorization: Bearer t  -> { ok, user, progress }
 //   POST /api/profile/name  { nickname }                -> { ok, user }（登录后可改显示昵称）
+//   POST /api/profile/password { currentPassword, newPassword } -> { ok, token }（改密码并作废旧会话）
 //   GET  /api/ping                                       -> { ok, service }（登录界面的状态灯用）
 //   POST /api/progress   Header: Bearer + { progress }    -> { ok }
 // 积分（账号就是积分账户，仅登录后可用）：
@@ -798,6 +799,15 @@ async function apiUpdateName(request, response)
     if(!nickname)
         return sendJson(response, 400, { error: 'nickname' })
 
+    // 昵称和用户名都必须唯一，否则可以改名叫“Jason”冒充别人（地图、排行榜、流水里显示的都是这个名字）
+    const clash = db.prepare(`
+        SELECT username FROM users
+        WHERE username != ? AND (display = ? COLLATE NOCASE OR username = ?)
+    `).get(account.username, nickname, nickname.toLowerCase())
+
+    if(clash)
+        return sendJson(response, 409, { error: 'nicknameTaken' })
+
     db.prepare('UPDATE users SET display = ? WHERE username = ?').run(nickname, account.username)
 
     console.log(`✏️ 改昵称：${account.nickname} → ${nickname}（${account.username}）`)
@@ -806,6 +816,54 @@ async function apiUpdateName(request, response)
         ok: true,
         user: { username: account.username, nickname, role: account.role }
     })
+}
+
+// POST /api/profile/password：自己改密码。必须知道旧密码；改完把该账号所有旧会话作废，
+// 当前这台换发新 token 继续用——万一密码是被人偷走的，对方当场被踢下线。
+async function apiChangePassword(request, response)
+{
+    if(!db)
+        return sendJson(response, 503, { error: 'server' })
+
+    const account = getAccountFromRequest(request)
+
+    if(!account)
+        return sendJson(response, 401, { error: 'auth' })
+
+    const body = await readJsonBody(request)
+    const currentPassword = String((body && body.currentPassword) || '')
+    const newPassword = cleanPassword(body && body.newPassword)
+
+    if(!newPassword)
+        return sendJson(response, 400, { error: 'password' })
+
+    const weak = checkPasswordRules(account.username, newPassword)
+
+    if(weak)
+        return sendJson(response, 400, { error: weak })
+
+    const user = db.prepare('SELECT password_hash, salt FROM users WHERE username = ?').get(account.username)
+
+    if(!user)
+        return sendJson(response, 401, { error: 'auth' })
+
+    const currentHash = await hashPassword(currentPassword, user.salt)
+
+    if(!sameHash(currentHash, user.password_hash))
+        return sendJson(response, 401, { error: 'wrongPassword' })
+
+    const salt = crypto.randomBytes(16).toString('hex')
+    const passwordHash = await hashPassword(newPassword, salt)
+
+    db.prepare('UPDATE users SET password_hash = ?, salt = ?, password_print = ? WHERE username = ?')
+        .run(passwordHash, salt, passwordPrint(newPassword), account.username)
+
+    db.prepare('DELETE FROM sessions WHERE username = ?').run(account.username)
+    const token = createSession(account.username)
+
+    console.log(`🔑 改密码：${account.nickname}（${account.username}）`)
+
+    sendJson(response, 200, { ok: true, token })
 }
 
 async function apiSaveProgress(request, response)
@@ -1300,6 +1358,9 @@ function handleRequest(request, response)
 
     if(request.method === 'POST' && pathname === '/api/profile/name')
         return route(apiUpdateName)(request, response)
+
+    if(request.method === 'POST' && pathname === '/api/profile/password')
+        return route(apiChangePassword)(request, response)
 
     // 积分：账号就是积分账户，余额与流水都存在这个库里
     if(request.method === 'GET' && pathname === '/api/points')

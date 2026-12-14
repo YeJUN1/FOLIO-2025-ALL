@@ -431,6 +431,19 @@
                                             </td>
                                         </tr>
                                         <tr>
+                                            <td data-i18n="options.password">
+                                                Password
+                                            </td>
+                                            <td>
+                                                <form class="js-account-password-form account-password-form">
+                                                    <input class="js-account-current-password account-password-input" type="password" maxlength="128" autocomplete="current-password" data-i18n-placeholder="options.password.current" placeholder="Current password">
+                                                    <input class="js-account-new-password account-password-input" type="password" maxlength="128" autocomplete="new-password" data-i18n-placeholder="options.password.new" placeholder="New password (6+)">
+                                                    <button type="submit" class="js-account-password-submit account-password-submit button is-small" data-i18n="options.password.change">Change</button>
+                                                </form>
+                                                <div class="js-account-password-status account-password-status" aria-live="polite"></div>
+                                            </td>
+                                        </tr>
+                                        <tr>
                                             <td data-i18n="options.nickname">
                                                 Display name
                                             </td>

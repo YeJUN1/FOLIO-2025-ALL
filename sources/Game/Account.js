@@ -94,6 +94,7 @@ export class Account
         this.mode = 'login'
         this.busy = false
         this.renameBusy = false
+        this.passwordBusy = false
         this.syncTimer = null
         this.lastUploaded = null
         this.onReady = null
@@ -150,6 +151,10 @@ export class Account
             renameForm: document.querySelector('.js-account-rename'),
             renameInput: document.querySelector('.js-account-rename-input'),
             renameStatus: document.querySelector('.js-account-rename-status'),
+            passwordForm: document.querySelector('.js-account-password-form'),
+            currentPassword: document.querySelector('.js-account-current-password'),
+            newPassword: document.querySelector('.js-account-new-password'),
+            passwordStatus: document.querySelector('.js-account-password-status'),
             nametags: document.querySelector('.js-nametags')
         }
 
@@ -181,6 +186,16 @@ export class Account
         {
             event.preventDefault()
             this.rename()
+        })
+
+        // 改密码：验旧密码，成功后换发 token，其它设备上的旧登录全部失效
+        for(const input of [ this.ui.currentPassword, this.ui.newPassword ])
+            input?.addEventListener('input', () => this.setPasswordStatus(null))
+
+        this.ui.passwordForm?.addEventListener('submit', (event) =>
+        {
+            event.preventDefault()
+            this.changePassword()
         })
 
         this.setMode('login')
@@ -588,6 +603,12 @@ export class Account
                 return
             }
 
+            if(result.error === 'nicknameTaken')
+            {
+                this.setRenameStatus(I18n.t('options.nickname.taken'), 'error')
+                return
+            }
+
             this.setRenameStatus(I18n.t('options.nickname.failed'), 'error')
             return
         }
@@ -602,6 +623,94 @@ export class Account
     setRenameStatus(text, state = null)
     {
         const status = this.ui?.renameStatus
+
+        if(!status)
+            return
+
+        status.textContent = text || ''
+        status.classList.toggle('is-error', state === 'error')
+        status.classList.toggle('is-success', state === 'success')
+    }
+
+    /**
+     * 改密码：必须先输对旧密码；成功后服务器作废该账号所有旧会话，
+     * 当前设备拿到新 token 继续用，别的设备（包括偷到密码的人）被踢下线。
+     */
+    async changePassword()
+    {
+        if(this.passwordBusy || !this.token || !this.user)
+            return
+
+        const currentInput = this.ui?.currentPassword
+        const newInput = this.ui?.newPassword
+        const currentPassword = currentInput?.value || ''
+        const newPassword = newInput?.value || ''
+
+        if(!currentPassword || newPassword.length < PASSWORD_MIN)
+        {
+            this.setPasswordStatus(I18n.t('options.password.invalid'), 'error')
+            return
+        }
+
+        if(newPassword.toLowerCase() === this.user.username.toLowerCase())
+        {
+            this.setPasswordStatus(I18n.t('options.password.same'), 'error')
+            return
+        }
+
+        this.passwordBusy = true
+        this.ui?.passwordForm?.classList.add('is-busy')
+        this.setPasswordStatus(null)
+
+        let result
+
+        try
+        {
+            result = await this.request('/api/profile/password', { body: { currentPassword, newPassword } })
+        }
+        finally
+        {
+            this.passwordBusy = false
+            this.ui?.passwordForm?.classList.remove('is-busy')
+        }
+
+        if(!result.ok)
+        {
+            if(result.error === 'auth')
+            {
+                this.clearToken()
+                window.location.reload()
+                return
+            }
+
+            if(result.error === 'wrongPassword')
+                this.setPasswordStatus(I18n.t('options.password.wrong'), 'error')
+            else if(result.error === 'weakPassword')
+                this.setPasswordStatus(I18n.t('options.password.weak'), 'error')
+            else if(result.error === 'sameAsUsername')
+                this.setPasswordStatus(I18n.t('options.password.same'), 'error')
+            else
+                this.setPasswordStatus(I18n.t('options.password.failed'), 'error')
+
+            return
+        }
+
+        // 旧 token 已被服务器作废，换成本次改密码时签发的新 token
+        if(result.data.token)
+            this.token = result.data.token
+
+        if(currentInput)
+            currentInput.value = ''
+
+        if(newInput)
+            newInput.value = ''
+
+        this.setPasswordStatus(I18n.t('options.password.changed'), 'success')
+    }
+
+    setPasswordStatus(text, state = null)
+    {
+        const status = this.ui?.passwordStatus
 
         if(!status)
             return
