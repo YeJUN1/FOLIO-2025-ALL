@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "multiplayer": "node multiplayer/server.js",
     "compress": "node scripts/compress.js static/",
+    "security-test:check": "node scripts/security-test-check.mjs",
     "hunyuan:generate": "node scripts/hunyuan/generate.js",
     "hunyuan:process": "node scripts/hunyuan/process.js",
     "hunyuan:whoami": "node scripts/hunyuan/whoami.js",
