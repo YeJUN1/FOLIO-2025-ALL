@@ -24,7 +24,7 @@ export class Lighting
         // 阴影贴图重渲成本（顶点吞吐 + 填充）由此摊薄一半；动态物体影子最多滞后 2 帧（<34ms）。
         this.updateInterval = 2
         this.updateCount = 0
-        this.mapSize = this.game.quality.level === 0 ? 1536 : 512
+        this.mapSize = this.game.quality.level === 0 ? 1024 : 512
         this.shadowAmplitude = this.game.view.optimalArea.radius
         this.depth = this.game.view.optimalArea.radius * 2
         this.shadowBias = -0.001
@@ -54,7 +54,7 @@ export class Lighting
 
         this.game.quality.events.on('change', () =>
         {
-            this.mapSize = this.game.quality.level === 0 ? 1536 : 512
+            this.mapSize = this.game.quality.level === 0 ? 1024 : 512
             this.light.shadow.mapSize.set(this.mapSize, this.mapSize)
             this.light.shadow.needsUpdate = true
         })

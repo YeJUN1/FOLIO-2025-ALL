@@ -268,10 +268,22 @@ export class Game
         this.world.loadDeferredResources()
         this.points = new Points()
 
-        // 指挥基地（AI 对话终端）：必须在 world.step(1) 之后——那时 floor / interactivePoints / materials 才都就绪
-        this.commandBase = new CommandBase()
+        this.commandBase = null
         this.territoryDefense = new TerritoryDefense()
         this.overlay = new Overlay()
+
+        // 指挥基地（AI 对话终端）体积大但不挡进入游戏。
+        // GLB 解析在主线程上要占几百毫秒到 1 秒，会把已经在排队的 WS open 回调压住，
+        // 表现为「登录后要等好几秒才提示服务器已连接」。所以等连接真正成功后再加载。
+        const loadLateAfterConnected = (deadline) =>
+        {
+            // 连上了立刻加载；连不上（离线/服务器挂了）最多等 15 秒也要加载，避免装饰永久缺失
+            if(this.server?.connected || Date.now() > deadline)
+                this.loadLateResources()
+            else
+                setTimeout(() => loadLateAfterConnected(deadline), 300)
+        }
+        setTimeout(() => loadLateAfterConnected(Date.now() + 15000), 500)
 
         // Pre-render if quality high
         if(this.quality.level === 0 && this.rendering.renderer.backend.isWebGPUBackend)
@@ -334,6 +346,30 @@ export class Game
             const lineFront = new THREE.Mesh(lineGeo, lineMat)
             lineFront.position.set(0, 0.11, 1.17)
             platform.add(lineFront)
+        }
+    }
+
+    // 指挥基地（AI 对话终端，约 1.4MB）：体积大但不挡进入游戏，
+    // 等联机连上后再加载并实例化，避免 GLB 解析压住 WS open 回调。
+    // 蜘蛛侠 / 柯基 / 角色 / 车辆已由 world.loadDeferredResources() 渐进加载，这里不再重复处理。
+    async loadLateResources()
+    {
+        const compressed = !!import.meta.env.VITE_COMPRESSED
+        const suffix = compressed ? '-compressed' : ''
+        const cb = '?cb=1'
+
+        try
+        {
+            const late = await this.resourcesLoader.load([
+                [ 'commandBaseModel', `base/commandbase${suffix}.glb${cb}`, 'gltf' ],
+            ])
+
+            Object.assign(this.resources, late)
+            this.commandBase = new CommandBase()
+        }
+        catch(error)
+        {
+            console.warn('Game > Late resources failed', error)
         }
     }
 

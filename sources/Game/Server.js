@@ -46,11 +46,13 @@ export class Server
             this.connect()
             
             // Try connect
+            // 未登录时 connect() 会直接返回，登录后要靠这个轮询补连。
+            // 原来是 2000ms，运气差要白等近 2 秒才提示「服务器已连接」，压到 500ms。
             setInterval(() =>
             {
                 if(!this.connected)
                     this.connect()
-            }, 2000)
+            }, 500)
         }
     }
 
