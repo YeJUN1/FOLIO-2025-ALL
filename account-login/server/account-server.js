@@ -159,6 +159,8 @@ const REGISTER_IP_HOURLY_LIMIT = 30
 // 同一个用户名连续输错几次密码就暂时锁住（挡在线爆破）
 const LOGIN_MAX_FAILS = 10
 const LOGIN_FAIL_WINDOW = 15 * 60 * 1000
+const LOGIN_IP_MAX = 30
+const LOGIN_IP_WINDOW = 60 * 1000
 
 // —— 安全测试专用（security-test 分支，禁止合并到 main）——
 // 用途：在朋友授权的测试服上演示「拿到测试入口就能把 A 的积分转给 B」。
@@ -561,23 +563,21 @@ function recordRegisterFromIp(ip)
     registerIpLog.set(ip, list)
 }
 
-// 同一个用户名连续输错密码就暂时锁住，挡在线爆破。存在内存里，重启就清空。
+// 失败计数只用来拖慢猜测，不再整号封禁。
+// 之前是「连续输错 10 次就锁 15 分钟」，别人拿脚本故意输错就能把任意账号（甚至全服）
+// 锁死，正确密码也进不来——这是拒绝服务，不是防护。现在改成：
+//   1. 失败越多，下一次校验越慢（最多约 1.5s），但密码正确永远能登录
+//   2. 真正的爆破由 IP 维度限速挡住（见 allowLoginAttempt）
 const loginFails = new Map()
 
-function isLoginLocked(key)
+function loginFailDelay(key)
 {
     const record = loginFails.get(key)
 
-    if(!record)
-        return false
+    if(!record || Date.now() > record.until)
+        return 0
 
-    if(Date.now() > record.until)
-    {
-        loginFails.delete(key)
-        return false
-    }
-
-    return record.count >= LOGIN_MAX_FAILS
+    return Math.min(record.count, 10) * 150
 }
 
 function recordLoginFail(key)
@@ -589,6 +589,49 @@ function recordLoginFail(key)
         loginFails.set(key, { count: 1, until: now + LOGIN_FAIL_WINDOW })
     else
         record.count++
+}
+
+// —— 登录 IP 限速 ——
+// 反向代理后面 socket 地址都是 127.0.0.1，必须优先信任代理写进来的真实 IP，
+// 否则所有玩家会共用同一个计数器（注册限速也会被一个人刷光）。
+const loginIpLog = new Map()
+
+function getClientIp(request)
+{
+    const socketIp = request.socket.remoteAddress || ''
+    const isLocal = socketIp === '127.0.0.1' || socketIp === '::1' || socketIp === '::ffff:127.0.0.1'
+
+    if(isLocal)
+    {
+        const real = String(request.headers['x-real-ip'] || '').trim()
+
+        if(real)
+            return real
+
+        const forwarded = String(request.headers['x-forwarded-for'] || '').split(',')[0].trim()
+
+        if(forwarded)
+            return forwarded
+    }
+
+    return socketIp
+}
+
+function allowLoginAttempt(ip)
+{
+    const now = Date.now()
+    const list = (loginIpLog.get(ip) || []).filter((at) => now - at < LOGIN_IP_WINDOW)
+
+    if(list.length >= LOGIN_IP_MAX)
+    {
+        loginIpLog.set(ip, list)
+        return false
+    }
+
+    list.push(now)
+    loginIpLog.set(ip, list)
+
+    return true
 }
 
 function createSession(username)
@@ -658,7 +701,7 @@ async function apiRegister(request, response)
     if(!db)
         return sendJson(response, 503, { error: 'server' })
 
-    const ip = request.socket.remoteAddress || 'unknown'
+    const ip = getClientIp(request)
 
     if(!allowRegisterFromIp(ip))
         return sendJson(response, 429, { error: 'ip' })
@@ -755,9 +798,17 @@ async function apiLogin(request, response)
         return sendJson(response, 400, { error: 'password' })
 
     const key = usernameKey(username)
+    const clientIp = getClientIp(request)
 
-    if(isLoginLocked(key))
-        return sendJson(response, 429, { error: 'locked' })
+    // 同一 IP 每分钟最多尝试 30 次：挡脚本爆破，又不至于封住正常玩家
+    if(!allowLoginAttempt(clientIp))
+        return sendJson(response, 429, { error: 'ip' })
+
+    // 之前失败过就先把这次校验拖慢一点，但密码正确依然放行
+    const failDelay = loginFailDelay(key)
+
+    if(failDelay > 0)
+        await new Promise((resolve) => setTimeout(resolve, failDelay))
 
     const user = db.prepare('SELECT username, display, password_hash, salt, role FROM users WHERE username = ?').get(key)
 
