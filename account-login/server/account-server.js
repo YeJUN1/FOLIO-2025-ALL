@@ -105,7 +105,7 @@ const LEDGER_LIMIT = 100
 // 管理员积分保底：余额低于 ADMIN_POINTS_FLOOR 时就自动补 ADMIN_POINTS_TOPUP 分，
 // 免得管理员把分转光之后没法再给玩家加分
 const ADMIN_POINTS_FLOOR = 1000
-const ADMIN_POINTS_TOPUP = 5000
+const ADMIN_POINTS_TOPUP = 10000
 
 // 多人服务（喇叭）：账号服务才是余额权威，改完账后只通知它广播「积分变了」。
 // 通知失败绝不影响已经提交的交易。
