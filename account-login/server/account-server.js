@@ -15,12 +15,15 @@
 // 需要 Node 22.5+（用到内置的 node:sqlite）。
 //
 // 接口一览（前端对应 Account.js）：
-//   POST /api/register  { username, password }            -> { ok, token, user, progress }
-//   POST /api/login     { username, password }            -> { ok, token, user, progress }
+//   POST /api/register  { username, password, verifyToken } -> { ok, token, user, progress }（需先过人机验证）
+//   POST /api/login     { username, password, verifyToken } -> { ok, token, user, progress }（需先过人机验证）
 //   GET  /api/me         Header: Authorization: Bearer t  -> { ok, user, progress }
 //   POST /api/logout     Header: Authorization: Bearer t  -> { ok }（删除当前会话）
 //   POST /api/account/nickname  { nickname, password }    -> { ok, user }（改名，需当前密码）
 //   POST /api/account/password  { currentPassword, newPassword } -> { ok }（改密码并踢掉其他设备）
+// 人机验证（HUMAN_VERIFY=off 时整段关闭）：
+//   POST /api/verify/challenge { action }                -> { ok, challenge }（发题，答案只在服务端内存）
+//   POST /api/verify/answer    { id, answer, behavior }  -> { ok, token, expiresIn }（判分，通过发一次性通行证）
 //   GET  /api/ping                                       -> { ok, service }（登录界面的状态灯用）
 //   POST /api/progress   Header: Bearer + { progress }    -> { ok }
 // 积分（账号就是积分账户，仅登录后可用）：
@@ -41,7 +44,7 @@
 //   GET  /api/showroom[?model=&sort=]                   -> { ok, now, cars }（公开）
 //   POST /api/cars/:id/like              Header: Bearer -> { ok, liked, likeCount, bonus }
 // 错误码用名字回给前端（不暴露细节）：username / password / weakPassword / sameAsUsername /
-//   registered / notRegistered / wrongPassword / locked / ip / auth / server
+//   registered / notRegistered / wrongPassword / locked / ip / auth / server / captcha
 
 import http from 'node:http'
 import https from 'node:https'
@@ -51,6 +54,7 @@ import crypto from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { createCarFactory, ensureCarTables } from './car-factory.js'
+import { createHumanVerify } from '../../shared/human-verify/server.js'
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000
@@ -117,6 +121,22 @@ const ADMIN_USERNAMES = new Set(
 // 所以首次注册管理员名字必须带上 .env 里的 ADMIN_BOOTSTRAP_KEY；
 // 没配这个 key 时直接拒绝注册管理员名（已有管理员账号不受影响，照常登录）。
 const ADMIN_BOOTSTRAP_KEY = process.env.ADMIN_BOOTSTRAP_KEY || ''
+
+// —— 人机验证（Human Verify）——
+// 登录 / 注册前先过一道人机验证（点选文字 / 滑动拼图 / 工作量证明），通过后拿
+// 一次性通行证 verifyToken，提交登录 / 注册时带上，服务端核销后才继续。
+//   HUMAN_VERIFY=off                     关闭校验（本地调试 / 自动化测试用）
+//   HUMAN_VERIFY_TYPES=click,slider,pow  出题类型（默认 click,slider；pow 是无感工作量证明）
+//   HUMAN_VERIFY_TEST_MODE=1             测试模式：答案随题目下发（仅限自动化测试，线上切勿开启）
+const HUMAN_VERIFY_REQUIRED = process.env.HUMAN_VERIFY !== 'off'
+const HUMAN_VERIFY_TYPES = String(process.env.HUMAN_VERIFY_TYPES || 'click,slider')
+    .split(',')
+    .map((type) => type.trim().toLowerCase())
+    .filter((type) => [ 'click', 'slider', 'pow' ].includes(type))
+const humanVerify = createHumanVerify({
+    types: HUMAN_VERIFY_TYPES.length ? HUMAN_VERIFY_TYPES : [ 'click', 'slider' ],
+    debugAnswers: process.env.HUMAN_VERIFY_TEST_MODE === '1'
+})
 
 function secretMatches(provided, expected)
 {
@@ -953,6 +973,50 @@ function readProgress(username)
     }
 }
 
+// —— 人机验证：发题 / 交卷 ——
+// 发题：按 action（login / register）出题，答案只在服务端内存里。
+async function apiVerifyChallenge(request, response)
+{
+    if(!HUMAN_VERIFY_REQUIRED)
+        return sendJson(response, 200, { ok: true, disabled: true })
+
+    const body = await readJsonBody(request)
+    const action = String((body && body.action) || '').trim().slice(0, 32)
+    const result = humanVerify.issueChallenge({ action, ip: clientIp(request) })
+
+    if(!result.ok)
+        return sendJson(response, 429, { error: result.error || 'rate' })
+
+    sendJson(response, 200, { ok: true, challenge: result.challenge })
+}
+
+// 交卷：对了发一次性通行证（绑 action + IP + 有效期），错了扣次数
+async function apiVerifyAnswer(request, response)
+{
+    if(!HUMAN_VERIFY_REQUIRED)
+        return sendJson(response, 200, { ok: true, disabled: true })
+
+    const body = await readJsonBody(request)
+    const result = humanVerify.verifyAnswer({
+        id: body && body.id,
+        ip: clientIp(request),
+        answer: body && body.answer,
+        behavior: body && body.behavior
+    })
+
+    if(result.ok)
+        return sendJson(response, 200, { ok: true, token: result.token, expiresIn: result.expiresIn })
+
+    if(result.error === 'expired')
+        return sendJson(response, 410, { ok: false, error: 'expired' })
+
+    sendJson(response, 400, {
+        ok: false,
+        error: 'failed',
+        attemptsLeft: result.attemptsLeft
+    })
+}
+
 async function apiRegister(request, response)
 {
     if(!db)
@@ -972,6 +1036,14 @@ async function apiRegister(request, response)
 
     if(!password)
         return sendJson(response, 400, { error: 'password' })
+
+    // 人机验证：先核对一次性通行证（只核对不核销，等下面业务校验都过了再核销）
+    const verifyPass = HUMAN_VERIFY_REQUIRED
+        ? humanVerify.peekPass(body && body.verifyToken, { action: 'register', ip })
+        : { ok: true, record: null }
+
+    if(!verifyPass.ok)
+        return sendJson(response, 403, { error: 'captcha' })
 
     // 格式都对上了才算一次"真的在注册"，从这里开始才计数
     recordRegisterFromIp(ip)
@@ -995,6 +1067,10 @@ async function apiRegister(request, response)
         if(!ADMIN_BOOTSTRAP_KEY || !secretMatches(adminKey, ADMIN_BOOTSTRAP_KEY))
             return sendJson(response, 403, { error: 'forbidden' })
     }
+
+    // 业务校验都过了：核销通行证，一票只能用一次
+    if(verifyPass.record && !humanVerify.consumePass(verifyPass.record))
+        return sendJson(response, 403, { error: 'captcha' })
 
     const print = passwordPrint(password)
 
@@ -1061,6 +1137,16 @@ async function apiLogin(request, response)
 
     if(isLoginIpThrottled(ip))
         return sendJson(response, 429, { error: 'ip' })
+
+    // 人机验证：通行证绑定 login 动作 + IP；核对后立刻核销，
+    // 密码错了也得重新过验证，挡撞库也挡刷密码
+    if(HUMAN_VERIFY_REQUIRED)
+    {
+        const verifyPass = humanVerify.peekPass(body && body.verifyToken, { action: 'login', ip })
+
+        if(!verifyPass.ok || !humanVerify.consumePass(verifyPass.record))
+            return sendJson(response, 403, { error: 'captcha' })
+    }
 
     const user = db.prepare('SELECT username, display, password_hash, salt, role FROM users WHERE username = ?').get(key)
 
@@ -1998,6 +2084,13 @@ function handleRequest(request, response)
     {
         pathname = ''
     }
+
+    // 人机验证：发题 / 交卷（登录、注册前先过这道）
+    if(request.method === 'POST' && pathname === '/api/verify/challenge')
+        return route(apiVerifyChallenge)(request, response)
+
+    if(request.method === 'POST' && pathname === '/api/verify/answer')
+        return route(apiVerifyAnswer)(request, response)
 
     if(request.method === 'POST' && pathname === '/api/register')
         return route(apiRegister)(request, response)

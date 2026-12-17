@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SERVER = path.join(ROOT, 'account-login', 'server', 'account-server.js')
 const PASSWORD = 'Test123456!'
+const ADMIN_KEY = 'test-admin-key'
 
 async function waitForPing(base, child, stderr)
 {
@@ -55,8 +56,11 @@ async function startServer()
             ACCOUNT_DB_FILE: path.join(tempDir, 'data.db'),
             ACCOUNT_PEPPER_FILE: path.join(tempDir, 'pepper.txt'),
             ADMIN_USERNAMES: 'admin',
+            ADMIN_BOOTSTRAP_KEY: ADMIN_KEY,
             MULTIPLAYER_INTERNAL_SECRET: 'test-secret',
             MULTIPLAYER_INTERNAL_URL: 'http://127.0.0.1:1',
+            // 这些测试直接调登录 / 注册，不走人机验证（人机验证有单独的集成测试）
+            HUMAN_VERIFY: 'off',
         },
         stdio: [ 'ignore', 'pipe', 'pipe' ],
     })
@@ -129,11 +133,16 @@ async function api(base, pathname, options = {})
     return { status: response.status, data }
 }
 
-async function register(base, username)
+async function register(base, username, adminKey)
 {
+    const body = { username, password: PASSWORD }
+
+    if(adminKey)
+        body.adminKey = adminKey
+
     const result = await api(base, '/api/register', {
         method: 'POST',
-        body: { username, password: PASSWORD },
+        body,
     })
 
     assert.equal(result.status, 200, `注册 ${username} 失败：${JSON.stringify(result.data)}`)
@@ -161,6 +170,12 @@ function carConfig(overrides = {})
         wing: 'none',
         lights: 'stock',
         livery: 'none',
+        bodykit: 'stock',
+        exhaust: 'stock',
+        suspension: 'stock',
+        interior: 'stock',
+        wheelColor: 'silver',
+        caliper: 'black',
         express: false,
         ...overrides,
     }
@@ -215,7 +230,7 @@ test('造车厂：展厅公开列表与点赞加分', async (t) =>
     const bob = await register(server.base, 'bob')
     const alice = await register(server.base, 'alice')
     const carol = await register(server.base, 'carol')
-    const admin = await register(server.base, 'admin')
+    const admin = await register(server.base, 'admin', ADMIN_KEY)
 
     await mint(server.base, admin.token, 'bob', 5000)
 
@@ -394,6 +409,212 @@ test('造车厂：展厅公开列表与点赞加分', async (t) =>
     })
 })
 
+test('造车厂：选装定价与改装接口', async (t) =>
+{
+    const server = await startServer()
+    t.after(() => stopServer(server))
+
+    const alice = await register(server.base, 'alice')
+    const bob = await register(server.base, 'bob')
+    const admin = await register(server.base, 'admin', ADMIN_KEY)
+
+    await mint(server.base, admin.token, 'alice', 5000)
+
+    await t.test('选装件与 DIY 色相都计入报价', async () =>
+    {
+        const result = await quote(server.base, alice.token, carConfig({
+            paint: { h: 0.5, s: 0.7, l: 0.4, finish: 'metal', custom: true },
+            wheels: 'sport',
+            wing: 'big',
+            lights: 'neon',
+            livery: 'stripes',
+            express: true,
+        }))
+
+        assert.equal(result.status, 200)
+
+        const { quote: priced } = result.data
+
+        // 1600 + 金属漆 200 + DIY 300 + 轮毂 300 + 尾翼 450 + 灯效 200 + 涂装 400 = 3450
+        assert.equal(priced.breakdown.base, 1600)
+        assert.equal(priced.breakdown.paint, 500)
+        assert.equal(priced.breakdown.wheels, 300)
+        assert.equal(priced.breakdown.wing, 450)
+        assert.equal(priced.breakdown.lights, 200)
+        assert.equal(priced.breakdown.livery, 400)
+        assert.equal(priced.price, Math.ceil(3450 * 1.4))
+        assert.equal(priced.config.paint.custom, true)
+        assert.equal(priced.config.wheels, 'sport')
+        assert.equal(priced.config.livery, 'stripes')
+        assert.equal(priced.buildSeconds, 180)
+    })
+
+    await t.test('非法漆面被拒绝', async () =>
+    {
+        const result = await quote(server.base, alice.token, carConfig({
+            paint: { h: 0.5, s: 0.7, l: 0.4, finish: 'chrome' },
+        }))
+
+        assert.equal(result.status, 400)
+        assert.equal(result.data.error, 'config')
+    })
+
+    await t.test('新增车型：超级跑车可正常报价', async () =>
+    {
+        const result = await quote(server.base, alice.token, carConfig({
+            model: 'hyper',
+            paint: { h: 0.8, s: 0.7, l: 0.5, finish: 'gloss' },
+        }))
+
+        assert.equal(result.status, 200)
+        assert.equal(result.data.quote.price, 3600)
+        assert.equal(result.data.quote.buildSeconds, 720)
+        assert.equal(result.data.quote.config.model, 'hyper')
+    })
+
+    await t.test('新增配件：套件 / 排气 / 悬挂 / 内饰 / 轮毂色 / 卡钳都计入报价', async () =>
+    {
+        const result = await quote(server.base, alice.token, carConfig({
+            bodykit: 'widebody',
+            exhaust: 'titanium',
+            suspension: 'lifted',
+            interior: 'luxury',
+            wheelColor: 'gold',
+            caliper: 'red',
+        }))
+
+        assert.equal(result.status, 200)
+
+        const { quote: priced } = result.data
+
+        assert.equal(priced.breakdown.bodykit, 900)
+        assert.equal(priced.breakdown.exhaust, 700)
+        assert.equal(priced.breakdown.suspension, 600)
+        assert.equal(priced.breakdown.interior, 1000)
+        assert.equal(priced.breakdown.wheelColor, 250)
+        assert.equal(priced.breakdown.caliper, 100)
+        // 1600 + 900 + 700 + 600 + 1000 + 250 + 100
+        assert.equal(priced.price, 5150)
+        assert.equal(priced.config.bodykit, 'widebody')
+        assert.equal(priced.config.caliper, 'red')
+    })
+
+    await t.test('非法配件回落到默认值', async () =>
+    {
+        const result = await quote(server.base, alice.token, carConfig({
+            bodykit: 'spaceship',
+            exhaust: 'rocket',
+            wheelColor: 'chrome',
+        }))
+
+        assert.equal(result.status, 200)
+        assert.equal(result.data.quote.config.bodykit, 'stock')
+        assert.equal(result.data.quote.config.exhaust, 'stock')
+        assert.equal(result.data.quote.config.wheelColor, 'silver')
+    })
+
+    const car = await deliverCar(server.base, alice.token, server.dbFile)
+
+    await t.test('改装：未登录 / 非车主 / 非法漆面', async () =>
+    {
+        const anonymous = await api(server.base, `/api/cars/${car.id}/tune`, {
+            method: 'POST',
+            body: { paint: { finish: 'metal' } },
+        })
+
+        assert.equal(anonymous.status, 401)
+        assert.equal(anonymous.data.error, 'auth')
+
+        const stranger = await api(server.base, `/api/cars/${car.id}/tune`, {
+            token: bob.token,
+            method: 'POST',
+            body: { paint: { finish: 'metal' } },
+        })
+
+        assert.equal(stranger.status, 404)
+        assert.equal(stranger.data.error, 'notOwner')
+
+        const invalid = await api(server.base, `/api/cars/${car.id}/tune`, {
+            token: alice.token,
+            method: 'POST',
+            body: { paint: { finish: 'chrome' } },
+        })
+
+        assert.equal(invalid.status, 400)
+        assert.equal(invalid.data.error, 'config')
+    })
+
+    await t.test('免费漆面：直接生效、不扣款、不写流水', async () =>
+    {
+        const result = await api(server.base, `/api/cars/${car.id}/tune`, {
+            token: alice.token,
+            method: 'POST',
+            body: { paint: { h: 0.61, s: 0.82, l: 0.5, finish: 'matte' } },
+        })
+
+        assert.equal(result.status, 200)
+        assert.equal(result.data.price, 0)
+        assert.equal(result.data.balance, 3400)
+        assert.equal(result.data.car.config.paint.finish, 'matte')
+        assert.equal(result.data.car.config.paint.custom, false)
+
+        const points = await api(server.base, '/api/points?leaderboard=1', { token: alice.token })
+        assert.equal(points.data.ledger.filter((entry) => entry.kind === 'car_tune').length, 0)
+    })
+
+    await t.test('收费改装：金属漆 + DIY 色相扣 500 并写 car_tune 流水', async () =>
+    {
+        const result = await api(server.base, `/api/cars/${car.id}/tune`, {
+            token: alice.token,
+            method: 'POST',
+            body: { paint: { h: 0.33, s: 0.7, l: 0.45, finish: 'metal', custom: true } },
+        })
+
+        assert.equal(result.status, 200)
+        assert.equal(result.data.price, 500)
+        assert.equal(result.data.balance, 2900)
+        assert.equal(result.data.car.config.paint.finish, 'metal')
+        assert.equal(result.data.car.config.paint.custom, true)
+        assert.equal(result.data.car.config.paint.h, 0.33)
+        // 改装只动漆面，车型与订单信息保持原样
+        assert.equal(result.data.car.model, 'gt')
+
+        const points = await api(server.base, '/api/points?leaderboard=1', { token: alice.token })
+
+        assert.equal(points.data.balance, 2900)
+        assert.equal(points.data.ledger[0].kind, 'car_tune')
+        assert.equal(points.data.ledger[0].from.username, 'alice')
+        assert.equal(points.data.ledger[0].to.username, 'factory')
+        assert.equal(points.data.ledger[0].amount, 500)
+
+        const cars = await api(server.base, '/api/cars', { token: alice.token })
+
+        assert.equal(cars.data.cars[0].config.paint.custom, true)
+        assert.equal(cars.data.cars[0].config.paint.finish, 'metal')
+    })
+
+    await t.test('余额不足：改装被拒绝且配置不变', async () =>
+    {
+        const database = new DatabaseSync(server.dbFile)
+        database.prepare("UPDATE wallets SET balance = 0 WHERE username = 'alice'").run()
+        database.close()
+
+        const result = await api(server.base, `/api/cars/${car.id}/tune`, {
+            token: alice.token,
+            method: 'POST',
+            body: { paint: { h: 0.1, s: 0.9, l: 0.5, finish: 'metal', custom: true } },
+        })
+
+        assert.equal(result.status, 400)
+        assert.equal(result.data.error, 'balance')
+
+        const cars = await api(server.base, '/api/cars', { token: alice.token })
+
+        assert.equal(cars.data.cars[0].config.paint.h, 0.33)
+        assert.equal(cars.data.cars[0].config.paint.custom, true)
+    })
+})
+
 test('造车厂：报价、下单、工时、提车与取消', async (t) =>
 {
     const server = await startServer()
@@ -403,7 +624,7 @@ test('造车厂：报价、下单、工时、提车与取消', async (t) =>
     const bob = await register(server.base, 'bob')
     const carol = await register(server.base, 'carol')
     const dave = await register(server.base, 'dave')
-    const admin = await register(server.base, 'admin')
+    const admin = await register(server.base, 'admin', ADMIN_KEY)
 
     const tokens = {
         alice: alice.token,

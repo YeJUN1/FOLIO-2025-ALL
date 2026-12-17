@@ -66,6 +66,8 @@ async function startServer()
             LOGIN_IP_MAX_FAILS: '30',
             MULTIPLAYER_INTERNAL_SECRET: 'test-secret',
             MULTIPLAYER_INTERNAL_URL: 'http://127.0.0.1:1',
+            // 这些测试直接调登录 / 注册，不走人机验证（人机验证有单独的集成测试）
+            HUMAN_VERIFY: 'off',
         },
         stdio: [ 'ignore', 'pipe', 'pipe' ],
     })
