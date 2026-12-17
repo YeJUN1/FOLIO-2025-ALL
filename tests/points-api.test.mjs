@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SERVER = path.join(ROOT, 'account-login', 'server', 'account-server.js')
 const PASSWORD = 'Test123456!'
+const ADMIN_KEY = 'test-admin-key'
 
 async function waitForPing(base, child, stderr)
 {
@@ -61,6 +62,8 @@ async function startServer()
             ACCOUNT_DB_FILE: path.join(tempDir, 'data.db'),
             ACCOUNT_PEPPER_FILE: path.join(tempDir, 'pepper.txt'),
             ADMIN_USERNAMES: 'admin',
+            ADMIN_BOOTSTRAP_KEY: ADMIN_KEY,
+            LOGIN_IP_MAX_FAILS: '30',
             MULTIPLAYER_INTERNAL_SECRET: 'test-secret',
             MULTIPLAYER_INTERNAL_URL: 'http://127.0.0.1:1',
         },
@@ -135,11 +138,16 @@ async function api(base, pathname, options = {})
     return { status: response.status, data }
 }
 
-async function register(base, username)
+async function register(base, username, adminKey)
 {
+    const body = { username, password: PASSWORD }
+
+    if(adminKey)
+        body.adminKey = adminKey
+
     const result = await api(base, '/api/register', {
         method: 'POST',
-        body: { username, password: PASSWORD },
+        body,
     })
 
     assert.equal(result.status, 200, `注册 ${username} 失败：${JSON.stringify(result.data)}`)
@@ -154,7 +162,7 @@ test('积分接口：轻量轮询、排名与转账', async (t) =>
 
     const alice = await register(server.base, 'alice')
     const bob = await register(server.base, 'bob')
-    const admin = await register(server.base, 'admin')
+    const admin = await register(server.base, 'admin', ADMIN_KEY)
     const tokens = { alice: alice.token, bob: bob.token, admin: admin.token }
 
     await t.test('brief 只返回余额和名次，不返回流水/总榜', async () =>
@@ -312,6 +320,342 @@ test('积分接口：轻量轮询、排名与转账', async (t) =>
     })
 })
 
+test('积分防护：管理员名抢注、退出登录、转账节流与登录限流', async (t) =>
+{
+    const server = await startServer()
+    t.after(() => stopServer(server))
+
+    let adminToken = ''
+
+    await t.test('管理员用户名不能靠注册抢注', async () =>
+    {
+        const missing = await api(server.base, '/api/register', {
+            method: 'POST',
+            body: { username: 'admin', password: PASSWORD },
+        })
+
+        assert.equal(missing.status, 403)
+        assert.equal(missing.data.error, 'forbidden')
+
+        const wrong = await api(server.base, '/api/register', {
+            method: 'POST',
+            body: { username: 'admin', password: PASSWORD, adminKey: 'nope' },
+        })
+
+        assert.equal(wrong.status, 403)
+        assert.equal(wrong.data.error, 'forbidden')
+
+        const admin = await register(server.base, 'admin', ADMIN_KEY)
+        assert.equal(admin.user.role, 'admin')
+        adminToken = admin.token
+    })
+
+    await t.test('退出登录后 token 立即失效', async () =>
+    {
+        const user = await register(server.base, 'logoutuser')
+
+        const before = await api(server.base, '/api/me', { token: user.token })
+        assert.equal(before.status, 200)
+
+        const logout = await api(server.base, '/api/logout', {
+            method: 'POST',
+            token: user.token,
+        })
+        assert.equal(logout.status, 200)
+
+        const after = await api(server.base, '/api/me', { token: user.token })
+        assert.equal(after.status, 401)
+        assert.equal(after.data.error, 'auth')
+
+        // 重新登录还是能进，只是旧 token 没了
+        const login = await api(server.base, '/api/login', {
+            method: 'POST',
+            body: { username: 'logoutuser', password: PASSWORD },
+        })
+        assert.equal(login.status, 200)
+        assert.ok(login.data.token)
+    })
+
+    await t.test('管理员操作会写入审计日志', async () =>
+    {
+        const player = await register(server.base, 'audited')
+
+        const forbidden = await api(server.base, '/api/admin/audit', { token: player.token })
+        assert.equal(forbidden.status, 403)
+        assert.equal(forbidden.data.error, 'forbidden')
+
+        const minted = await api(server.base, '/api/points/mint', {
+            token: adminToken,
+            method: 'POST',
+            body: { to: 'audited', amount: 50 },
+        })
+        assert.equal(minted.status, 200)
+
+        const audit = await api(server.base, '/api/admin/audit?limit=5', { token: adminToken })
+        assert.equal(audit.status, 200)
+
+        const latest = audit.data.items[0]
+        assert.equal(latest.action, 'mint')
+        assert.equal(latest.actor, 'admin')
+        assert.equal(latest.target, 'audited')
+        assert.equal(latest.amount, 50)
+        assert.ok(latest.balanceAfter >= 50)
+        assert.ok(typeof latest.at === 'number')
+
+        // 越权尝试也要留痕
+        const denied = await api(server.base, '/api/points/mint', {
+            token: player.token,
+            method: 'POST',
+            body: { to: 'audited', amount: 10 },
+        })
+        assert.equal(denied.status, 403)
+
+        // 管理员登录成功 / 失败都记录
+        const failedLogin = await api(server.base, '/api/login', {
+            method: 'POST',
+            body: { username: 'admin', password: 'WrongPassword1' },
+        })
+        assert.equal(failedLogin.status, 401)
+
+        const adminLogin = await api(server.base, '/api/login', {
+            method: 'POST',
+            body: { username: 'admin', password: PASSWORD },
+        })
+        assert.equal(adminLogin.status, 200)
+        adminToken = adminLogin.data.token
+
+        const extended = await api(server.base, '/api/admin/audit?limit=10', { token: adminToken })
+        const actions = extended.data.items.map((item) => item.action)
+        assert.ok(actions.includes('denied'))
+        assert.ok(actions.includes('loginFail'))
+        assert.ok(actions.includes('login'))
+
+        const deniedItem = extended.data.items.find((item) => item.action === 'denied')
+        assert.equal(deniedItem.actor, 'audited')
+        assert.equal(deniedItem.target, '/api/points/mint')
+
+        // 退出登录也记录（另外开一个会话退出，主 token 留给后面的用例）
+        const tempLogin = await api(server.base, '/api/login', {
+            method: 'POST',
+            body: { username: 'admin', password: PASSWORD },
+        })
+        assert.equal(tempLogin.status, 200)
+
+        await api(server.base, '/api/logout', {
+            method: 'POST',
+            token: tempLogin.data.token,
+        })
+
+        const afterLogout = await api(server.base, '/api/admin/audit?limit=10', { token: adminToken })
+        assert.ok(afterLogout.data.items.some((item) => item.action === 'logout'))
+    })
+
+    await t.test('管理员扣分：不能扣成负数，且写流水与审计', async () =>
+    {
+        const player = await register(server.base, 'deducted')
+
+        await api(server.base, '/api/points/mint', {
+            token: adminToken,
+            method: 'POST',
+            body: { to: 'deducted', amount: 120 },
+        })
+
+        const deducted = await api(server.base, '/api/points/mint', {
+            token: adminToken,
+            method: 'POST',
+            body: { to: 'deducted', amount: -50 },
+        })
+        assert.equal(deducted.status, 200)
+        assert.equal(deducted.data.action, 'deduct')
+        assert.equal(deducted.data.amount, 50)
+        assert.equal(deducted.data.balance, 70)
+
+        // 扣分不能让余额变成负数
+        const tooMuch = await api(server.base, '/api/points/mint', {
+            token: adminToken,
+            method: 'POST',
+            body: { to: 'deducted', amount: -1000 },
+        })
+        assert.equal(tooMuch.status, 400)
+        assert.equal(tooMuch.data.error, 'insufficient')
+
+        const brief = await api(server.base, '/api/points?brief=1', { token: player.token })
+        assert.equal(brief.status, 200)
+        assert.equal(brief.data.balance, 70)
+
+        const ledger = await api(server.base, '/api/points', { token: player.token })
+        const entry = ledger.data.ledger.find((item) => item.kind === 'deduct')
+        assert.ok(entry)
+        assert.equal(entry.amount, 50)
+        assert.equal(entry.balance, 70)
+
+        const audit = await api(server.base, '/api/admin/audit?limit=5', { token: adminToken })
+        assert.equal(audit.data.items[0].action, 'deduct')
+        assert.equal(audit.data.items[0].amount, 50)
+        assert.equal(audit.data.items[0].target, 'deducted')
+    })
+
+    await t.test('转账太快会被节流，且不会重复扣款', async () =>
+    {
+        const alice = await register(server.base, 'speedalice')
+        const bob = await register(server.base, 'speedbob')
+
+        await api(server.base, '/api/points/mint', {
+            token: adminToken,
+            method: 'POST',
+            body: { to: 'speedalice', amount: 100 },
+        })
+
+        const first = await api(server.base, '/api/points/transfer', {
+            token: alice.token,
+            method: 'POST',
+            body: { to: 'speedbob', amount: 10 },
+        })
+        assert.equal(first.status, 200)
+
+        const second = await api(server.base, '/api/points/transfer', {
+            token: alice.token,
+            method: 'POST',
+            body: { to: 'speedbob', amount: 10 },
+        })
+        assert.equal(second.status, 429)
+        assert.equal(second.data.error, 'rate')
+
+        const state = await api(server.base, '/api/points?brief=1', { token: alice.token })
+        assert.equal(state.data.balance, 90)
+
+        const bobState = await api(server.base, '/api/points?brief=1', { token: bob.token })
+        assert.equal(bobState.data.balance, 10)
+    })
+
+    await t.test('改昵称 / 改密码都要验证当前密码', async () =>
+    {
+        const user = await register(server.base, 'secureuser')
+
+        const wrongNick = await api(server.base, '/api/account/nickname', {
+            token: user.token,
+            method: 'POST',
+            body: { nickname: '新名字', password: 'WrongPassword1' },
+        })
+        assert.equal(wrongNick.status, 401)
+        assert.equal(wrongNick.data.error, 'wrongPassword')
+
+        const okNick = await api(server.base, '/api/account/nickname', {
+            token: user.token,
+            method: 'POST',
+            body: { nickname: '新名字', password: PASSWORD },
+        })
+        assert.equal(okNick.status, 200)
+        assert.equal(okNick.data.user.nickname, '新名字')
+
+        const me = await api(server.base, '/api/me', { token: user.token })
+        assert.equal(me.data.user.nickname, '新名字')
+
+        // 不能改成别人的登录名 / 显示名
+        const taken = await api(server.base, '/api/account/nickname', {
+            token: user.token,
+            method: 'POST',
+            body: { nickname: 'admin', password: PASSWORD },
+        })
+        assert.equal(taken.status, 409)
+
+        // 再开一个会话，改密码后所有设备都应保持在线
+        const other = await api(server.base, '/api/login', {
+            method: 'POST',
+            body: { username: 'secureuser', password: PASSWORD },
+        })
+        assert.equal(other.status, 200)
+
+        const wrongPwd = await api(server.base, '/api/account/password', {
+            token: user.token,
+            method: 'POST',
+            body: { currentPassword: 'WrongPassword1', newPassword: 'NewPassword123' },
+        })
+        assert.equal(wrongPwd.status, 401)
+
+        const okPwd = await api(server.base, '/api/account/password', {
+            token: user.token,
+            method: 'POST',
+            body: { currentPassword: PASSWORD, newPassword: 'NewPassword123' },
+        })
+        assert.equal(okPwd.status, 200)
+
+        const stillOnline = await api(server.base, '/api/me', { token: other.data.token })
+        assert.equal(stillOnline.status, 200)
+
+        const current = await api(server.base, '/api/me', { token: user.token })
+        assert.equal(current.status, 200)
+
+        const oldLogin = await api(server.base, '/api/login', {
+            method: 'POST',
+            body: { username: 'secureuser', password: PASSWORD },
+        })
+        assert.equal(oldLogin.status, 401)
+
+        const newLogin = await api(server.base, '/api/login', {
+            method: 'POST',
+            body: { username: 'secureuser', password: 'NewPassword123' },
+        })
+        assert.equal(newLogin.status, 200)
+    })
+
+    await t.test('连续输错密码会锁定账号 5 分钟', async () =>
+    {
+        await register(server.base, 'lockme')
+
+        for(let i = 0; i < 5; i++)
+        {
+            const failed = await api(server.base, '/api/login', {
+                method: 'POST',
+                body: { username: 'lockme', password: 'WrongPassword1' },
+            })
+
+            assert.equal(failed.status, 401)
+            assert.equal(failed.data.error, 'authFailed')
+        }
+
+        const locked = await api(server.base, '/api/login', {
+            method: 'POST',
+            body: { username: 'lockme', password: 'WrongPassword1' },
+        })
+        assert.equal(locked.status, 429)
+        assert.equal(locked.data.error, 'locked')
+    })
+
+    await t.test('异常 IP 会被拉黑，管理员可见并可解除', async () =>
+    {
+        const db = new DatabaseSync(server.dbFile)
+        const now = Date.now()
+        db.prepare(`
+            INSERT OR REPLACE INTO ip_blacklist (ip, fail_count, reason, created_at, until)
+            VALUES (?, ?, 'loginFailures', ?, ?)
+        `).run('127.0.0.1', 30, now, now + 60 * 60 * 1000)
+        db.close()
+
+        const blocked = await api(server.base, '/api/login', {
+            method: 'POST',
+            body: { username: 'ipblockeduser', password: 'WrongPassword1' },
+        })
+        assert.equal(blocked.status, 429)
+        assert.equal(blocked.data.error, 'ip')
+
+        const list = await api(server.base, '/api/admin/blacklist', { token: adminToken })
+        assert.equal(list.status, 200)
+        assert.ok(list.data.items.some((item) => item.ip === '127.0.0.1'))
+
+        const removed = await api(server.base, '/api/admin/blacklist/remove', {
+            token: adminToken,
+            method: 'POST',
+            body: { ip: '127.0.0.1' },
+        })
+        assert.equal(removed.status, 200)
+        assert.equal(removed.data.removed, 1)
+
+        const after = await api(server.base, '/api/admin/blacklist', { token: adminToken })
+        assert.ok(!after.data.items.some((item) => item.ip === '127.0.0.1'))
+    })
+})
+
 test('积分流水：结构、排序、上限与失败不记账', async (t) =>
 {
     const server = await startServer()
@@ -319,7 +663,7 @@ test('积分流水：结构、排序、上限与失败不记账', async (t) =>
 
     const alice = await register(server.base, 'alice')
     const bob = await register(server.base, 'bob')
-    const admin = await register(server.base, 'admin')
+    const admin = await register(server.base, 'admin', ADMIN_KEY)
     const tokens = { alice: alice.token, bob: bob.token, admin: admin.token }
 
     await t.test('没有交易时流水为空数组', async () =>
@@ -469,5 +813,49 @@ test('积分流水：结构、排序、上限与失败不记账', async (t) =>
         assert.equal(ledger[0].at, baseAt + 104)
         assert.equal(ledger[99].at, baseAt + 5)
         assert.ok(ledger[0].at > ledger[99].at)
+    })
+
+    await t.test('管理员加分：0 分不写流水，单次可超过 100 万', async () =>
+    {
+        const database = new DatabaseSync(server.dbFile)
+
+        try
+        {
+            const countBobMints = () => Number(database.prepare(
+                "SELECT COUNT(*) AS count FROM point_ledger WHERE kind = 'mint' AND to_username = 'bob'"
+            ).get().count)
+            const bobBalance = () => Number(database.prepare(
+                "SELECT balance FROM wallets WHERE username = 'bob'"
+            ).get()?.balance ?? 0)
+
+            const mintsBefore = countBobMints()
+
+            const zero = await api(server.base, '/api/points/mint', {
+                token: tokens.admin,
+                method: 'POST',
+                body: { to: 'bob', amount: 0 },
+            })
+
+            assert.equal(zero.status, 200)
+            assert.equal(zero.data.amount, 0)
+            // 0 分：只确认操作，不产生任何流水
+            assert.equal(countBobMints(), mintsBefore)
+
+            const before = bobBalance()
+
+            const huge = await api(server.base, '/api/points/mint', {
+                token: tokens.admin,
+                method: 'POST',
+                body: { to: 'bob', amount: 2_000_000 },
+            })
+
+            assert.equal(huge.status, 200)
+            assert.equal(huge.data.amount, 2_000_000)
+            assert.equal(bobBalance(), before + 2_000_000)
+        }
+        finally
+        {
+            database.close()
+        }
     })
 })

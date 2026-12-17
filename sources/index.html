@@ -1019,6 +1019,219 @@
                 </div>
             </div>
 
+            <!-- In-game phone / 游戏手机：Tab 开关，聚合常用面板 -->
+            <div class="js-modal modal phone" data-name="phone">
+
+                <button class="js-close close">
+                    <div class="button-inner">
+                        <div class="icon-container">
+                            <img class="icon is-default" src="ui/close.svg" loading="lazy">
+                            <span class="icon is-xbox">A</span>
+                        </div>
+                    </div>
+                </button>
+
+                <div class="phone-shell js-main-focus" tabindex="-1">
+                    <div class="phone-notch"></div>
+
+                    <div class="phone-status">
+                        <span data-i18n="phone.carrier">GHX Mobile</span>
+                        <span class="phone-status-right">
+                            <span class="phone-net" data-i18n-title="phone.online.title">
+                                <span class="phone-net-dot"></span>
+                                <b class="js-phone-online">–</b>
+                            </span>
+                            <span class="js-phone-time phone-time">--:--</span>
+                        </span>
+                    </div>
+
+                    <div class="phone-screen">
+                        <div class="phone-head">
+                            <span class="phone-title" data-i18n="phone.title">Phone</span>
+                            <span class="phone-hint" data-i18n="phone.hint">Press Tab to close</span>
+                        </div>
+
+                        <div class="phone-apps" data-i18n-aria="phone.apps">
+                            <!-- 出行与车辆 -->
+                            <div class="phone-group">
+                                <span class="phone-group-title" data-i18n="phone.group.travel">Driving</span>
+
+                                <div class="phone-grid">
+                                    <button class="phone-app" data-phone-app="map">
+                                        <span class="phone-app-icon"><img src="ui/map.svg" loading="lazy"></span>
+                                        <span class="phone-app-name" data-i18n="phone.app.map">Map</span>
+                                    </button>
+
+                                    <button class="phone-app" data-phone-app="factory">
+                                        <span class="phone-app-icon">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13l1.5-4.5A2 2 0 0 1 7.4 7h9.2a2 2 0 0 1 1.9 1.5L20 13"/><path d="M3 13h18v4H3z"/><circle cx="7" cy="17" r="1.6"/><circle cx="17" cy="17" r="1.6"/></svg>
+                                        </span>
+                                        <span class="phone-app-name" data-i18n="phone.app.factory">Car Factory</span>
+                                    </button>
+
+                                    <button class="phone-app" data-phone-app="tune">
+                                        <span class="phone-app-icon">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4a4.5 4.5 0 0 0-4.2 6.1L4 17v3h3l6.9-6.8A4.5 4.5 0 1 0 15 4z"/><circle cx="16" cy="7" r="1"/></svg>
+                                        </span>
+                                        <span class="phone-app-name" data-i18n="phone.app.tune">Tune</span>
+                                    </button>
+
+                                    <button class="phone-app" data-phone-app="collect">
+                                        <span class="phone-app-icon">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="9" r="3.2"/><path d="M10.4 11.4L19 20M16 17l2-2M13 14l1.6-1.6"/></svg>
+                                            <span class="phone-app-badge" data-phone-badge="collect" hidden></span>
+                                        </span>
+                                        <span class="phone-app-name" data-i18n="phone.app.collect">Garage</span>
+                                    </button>
+
+                                    <button class="phone-app" data-phone-app="showroom">
+                                        <span class="phone-app-icon">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="12" rx="2"/><path d="M8 20h8M12 17v3M8.5 13l2.2-3 1.6 2 1.3-1.5 1.9 2.5"/></svg>
+                                        </span>
+                                        <span class="phone-app-name" data-i18n="phone.app.showroom">Showroom</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- 账户与资产 -->
+                            <div class="phone-group">
+                                <span class="phone-group-title" data-i18n="phone.group.account">Account</span>
+
+                                <div class="phone-grid">
+                                    <button class="phone-app" data-phone-app="points">
+                                        <span class="phone-app-icon">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10h5M9.5 14h5"/></svg>
+                                            <span class="phone-app-badge" data-phone-badge="points" hidden></span>
+                                        </span>
+                                        <span class="phone-app-name" data-i18n="phone.app.points">Points</span>
+                                    </button>
+
+                                    <button class="phone-app" data-phone-app="rankings">
+                                        <span class="phone-app-icon">
+                                            <img src="ui/medal.svg" loading="lazy">
+                                            <span class="phone-app-badge" data-phone-badge="rankings" hidden></span>
+                                        </span>
+                                        <span class="phone-app-name" data-i18n="phone.app.rankings">Rankings</span>
+                                    </button>
+
+                                    <button class="phone-app" data-phone-app="ledger">
+                                        <span class="phone-app-icon">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>
+                                        </span>
+                                        <span class="phone-app-name" data-i18n="phone.app.ledger">Ledger</span>
+                                    </button>
+
+                                    <button class="phone-app" data-phone-app="transfer">
+                                        <span class="phone-app-icon">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>
+                                        </span>
+                                        <span class="phone-app-name" data-i18n="phone.app.transfer">Transfer</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- 更多 -->
+                            <div class="phone-group">
+                                <span class="phone-group-title" data-i18n="phone.group.more">More</span>
+
+                                <div class="phone-grid">
+                                    <button class="phone-app" data-phone-app="achievements">
+                                        <span class="phone-app-icon">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v3a4 4 0 0 1-8 0z"/><path d="M8 5H5v1a3 3 0 0 0 3 3M16 5h3v1a3 3 0 0 1-3 3M12 11v5M9 20h6M10 16h4"/></svg>
+                                            <span class="phone-app-badge" data-phone-badge="achievements" hidden></span>
+                                        </span>
+                                        <span class="phone-app-name" data-i18n="phone.app.achievements">Achievements</span>
+                                    </button>
+
+                                    <button class="phone-app" data-phone-app="controls">
+                                        <span class="phone-app-icon"><img src="ui/controls/gamepad.svg" loading="lazy"></span>
+                                        <span class="phone-app-name" data-i18n="phone.app.controls">Controls</span>
+                                    </button>
+
+                                    <button class="phone-app" data-phone-app="account">
+                                        <span class="phone-app-icon">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.4"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>
+                                        </span>
+                                        <span class="phone-app-name" data-i18n="phone.app.account">Account</span>
+                                    </button>
+
+                                    <button class="phone-app" data-phone-app="settings">
+                                        <span class="phone-app-icon"><img src="ui/gear.svg" loading="lazy"></span>
+                                        <span class="phone-app-name" data-i18n="phone.app.settings">Settings</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="phone-home"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 账户安全：改名 / 改密码（都要验证当前密码） -->
+            <div class="js-modal modal account-security" data-name="account">
+                <div class="container">
+                    <div class="content">
+                        <button class="js-close close">
+                            <div class="button-inner">
+                                <div class="icon-container">
+                                    <img class="icon is-default" src="ui/close.svg" loading="lazy">
+                                    <span class="icon is-xbox">A</span>
+                                </div>
+                            </div>
+                        </button>
+
+                        <div class="security-head">
+                            <div class="security-kicker" data-i18n="security.kicker">Account</div>
+                            <h2 class="security-title" data-i18n="security.title">Account & security</h2>
+                            <p class="security-subtitle" data-i18n="security.subtitle">Both changes require your current password.</p>
+                        </div>
+
+                        <div class="security-grid">
+                            <form class="js-security-nickname security-card">
+                                <h3 class="security-card-title" data-i18n="security.nickname.title">Display name</h3>
+
+                                <div class="security-field">
+                                    <label for="security-nickname" data-i18n="security.nickname.new">New display name</label>
+                                    <input id="security-nickname" class="js-security-nickname-input" type="text" maxlength="16" autocomplete="nickname" spellcheck="false">
+                                </div>
+
+                                <div class="security-field">
+                                    <label for="security-nickname-password" data-i18n="security.currentPassword">Current password</label>
+                                    <input id="security-nickname-password" class="js-security-nickname-password" type="password" maxlength="128" autocomplete="current-password">
+                                </div>
+
+                                <button type="submit" class="button security-submit js-security-nickname-submit" data-i18n="security.saveName">Save name</button>
+                                <div class="js-security-nickname-status security-status" role="status" aria-live="polite"></div>
+                            </form>
+
+                            <form class="js-security-password security-card">
+                                <h3 class="security-card-title" data-i18n="security.password.title">Password</h3>
+
+                                <div class="security-field">
+                                    <label for="security-current-password" data-i18n="security.currentPassword">Current password</label>
+                                    <input id="security-current-password" class="js-security-current-password" type="password" maxlength="128" autocomplete="current-password">
+                                </div>
+
+                                <div class="security-field">
+                                    <label for="security-new-password" data-i18n="security.password.new">New password</label>
+                                    <input id="security-new-password" class="js-security-new-password" type="password" maxlength="128" autocomplete="new-password">
+                                </div>
+
+                                <div class="security-field">
+                                    <label for="security-confirm-password" data-i18n="security.password.confirm">Repeat new password</label>
+                                    <input id="security-confirm-password" class="js-security-confirm-password" type="password" maxlength="128" autocomplete="new-password">
+                                </div>
+
+                                <button type="submit" class="button security-submit js-security-password-submit" data-i18n="security.savePassword">Update password</button>
+                                <div class="js-security-password-status security-status" role="status" aria-live="polite"></div>
+                                <p class="security-note" data-i18n="security.passwordNote">All devices stay signed in after the change.</p>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Command Base / 指挥基地 → 整屏内嵌 DeepTutor（combo 模式） -->
             <div class="js-modal modal commandbase" data-name="commandbase">
                 <div class="container">

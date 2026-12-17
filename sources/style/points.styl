@@ -100,6 +100,19 @@
             text-transform uppercase
             color var(--tier-color)
 
+        .points-admin
+            display flex
+
+            .admin-tag
+                margin 2px 0 0
+                padding 0 5px 0 4px
+                font-size 8px
+                line-height 1.5
+
+            .admin-icon
+                width 9px
+                height 9px
+
         .value
             font-size 19px
             font-weight 900
@@ -490,6 +503,14 @@
             height 11px
             flex none
 
+    .hero-admin
+        display flex
+        justify-content center
+        margin-top 6px
+
+        .admin-tag
+            margin-right 0
+
     // ---- Ledger ----
 
     .ledger-head
@@ -653,6 +674,14 @@
 
         button
             padding 4px 10px
+
+        .transfer-self-account
+            display flex
+            align-items center
+            gap 6px
+
+            .admin-tag
+                margin-right 0
             background var(--surface-2)
             border 1px solid var(--border)
             border-radius 999px
@@ -1241,3 +1270,125 @@
         opacity 1
     50%
         opacity 0.35
+
+// 管理员操作审计列表（只显示在加分区域下方）
+.audit-label
+    margin-top 18px
+
+.audit-list
+    display flex
+    flex-direction column
+    gap 6px
+    max-height 168px
+    overflow-y auto
+    padding-right 4px
+    scrollbar-width thin
+    scrollbar-color #ffffff33 transparent
+
+    &::-webkit-scrollbar
+        width 4px
+
+    &::-webkit-scrollbar-track
+        background transparent
+
+    &::-webkit-scrollbar-thumb
+        border-radius 999px
+        background #ffffff26
+
+.audit-item
+    padding 7px 10px
+    border-radius 10px
+    background #ffffff08
+    font-size 11px
+
+    &.is-danger
+        background #ff5d6c14
+
+        .audit-action
+            color #ff9aa3
+
+.audit-row
+    display flex
+    justify-content space-between
+    align-items center
+    gap 8px
+
+.audit-time
+    opacity 0.45
+    font-variant-numeric tabular-nums
+
+.audit-who
+    overflow hidden
+    text-overflow ellipsis
+    white-space nowrap
+
+.audit-action
+    opacity 0.6
+
+.audit-amount
+    color #8ef0b0
+    font-variant-numeric tabular-nums
+
+    &.is-muted
+        color transparent
+
+.audit-empty
+    padding 10px
+    border-radius 10px
+    background #ffffff06
+    font-size 11px
+    opacity 0.5
+    text-align center
+
+// 管理员加分 / 扣分切换
+.mint-modes
+    display flex
+    gap 6px
+    margin-bottom 10px
+
+    button
+        flex 1
+        padding 8px 0
+        border-radius 8px
+        background #ffffff0d
+        color #ffffffa6
+        font-size 11px
+        letter-spacing 0.04em
+        transition background 0.2s, color 0.2s, box-shadow 0.2s
+
+        &.is-active
+            background #e88eff26
+            color #ffffff
+            box-shadow inset 0 0 0 1px #e88eff66
+
+// 扣分金额用红色
+.audit-amount.is-negative
+    color #ff9aa3
+
+// 登录异常 IP 黑名单（仅管理员可见）
+.blacklist-list
+    display flex
+    flex-direction column
+    gap 6px
+
+.blacklist-item
+    padding 7px 10px
+    border-radius 10px
+    background #ff5d6c0f
+    font-size 11px
+
+.blacklist-ip
+    font-family monospace
+    letter-spacing 0.03em
+    color #ffd0d4
+
+.blacklist-unblock
+    padding 2px 8px
+    border-radius 6px
+    background #ffffff14
+    color #ffffffcc
+    font-size 10px
+
+    &:hover
+        background #ffffff26
+        color #ffffff

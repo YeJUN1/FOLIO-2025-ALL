@@ -1,0 +1,96 @@
+.modal.account-security
+    width 720px
+    max-width calc(100vw - 40px)
+
+    .content
+        padding 42px 44px 44px
+
+        @media only screen and (max-width 640px)
+            padding 26px 20px 26px
+
+    .security-head
+        margin-bottom 22px
+
+    .security-kicker
+        font-size 11px
+        letter-spacing 0.24em
+        text-transform uppercase
+        opacity 0.5
+
+    .security-title
+        margin 6px 0
+        font-size 26px
+
+    .security-subtitle
+        margin 0
+        font-size 12px
+        opacity 0.6
+
+    .security-grid
+        display grid
+        grid-template-columns 1fr 1fr
+        gap 18px
+
+        @media only screen and (max-width 680px)
+            grid-template-columns 1fr
+
+    .security-card
+        display flex
+        flex-direction column
+        gap 12px
+        padding 18px
+        border-radius 14px
+        background rgba(255, 255, 255, 0.04)
+        border 1px solid rgba(255, 255, 255, 0.06)
+
+    .security-card-title
+        margin 0 0 2px
+        font-size 15px
+
+    .security-field
+        display flex
+        flex-direction column
+        gap 6px
+
+        label
+            font-size 11px
+            letter-spacing 0.06em
+            opacity 0.6
+
+        input
+            width 100%
+            padding 10px 12px
+            border-radius 10px
+            border 1px solid rgba(255, 255, 255, 0.14)
+            background rgba(0, 0, 0, 0.25)
+            color #ffffff
+            font-size 13px
+            outline none
+
+            &:focus
+                border-color rgba(232, 142, 255, 0.7)
+
+    .security-submit
+        margin-top 2px
+        justify-content center
+
+    .security-status
+        min-height 16px
+        font-size 11px
+        opacity 0.75
+
+        &.is-success
+            color #8ef0b0
+            opacity 1
+
+        &.is-error
+            color #ff9aa3
+            opacity 1
+
+        &.is-pending
+            color #ffd98e
+
+    .security-note
+        margin 0
+        font-size 10px
+        opacity 0.45

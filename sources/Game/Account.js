@@ -52,10 +52,9 @@ const ERROR_TEXT = {
     weakPassword: 'That password is too easy to guess, please pick another one',
     passwordTaken: 'Someone is already using that password, please pick another one',
     registered: 'This username is already taken',
-    notRegistered: 'No account with this username was found',
-    wrongPassword: 'Wrong password',
-    locked: 'Too many failed attempts, please try again in 15 minutes',
-    ip: 'Too many attempts from here, try again later',
+    authFailed: 'Wrong username or password',
+    locked: 'Too many failed attempts, please try again in 5 minutes',
+    ip: 'Too many attempts from this address, try again in 1 hour',
     server: 'The account service did not answer — retrying automatically, no need to refresh',
     network: 'Cannot reach the account service yet — it is retried every few seconds'
 }
@@ -596,6 +595,29 @@ export class Account
 
     logout()
     {
+        const token = this.token
+
+        if(token)
+        {
+            // 通知服务器作废这枚 token：即使它已经被复制走，退出后也用不了。
+            // keepalive 保证紧接着的页面刷新不会把请求掐掉。
+            try
+            {
+                fetch('/api/logout', {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${token}` },
+                    keepalive: true
+                }).catch(() =>
+                {
+                    // 断网也不挡退出
+                })
+            }
+            catch
+            {
+                // 同上
+            }
+        }
+
         this.clearToken()
         window.location.reload()
     }
@@ -683,25 +705,11 @@ export class Account
 
         if(!result.ok)
         {
-            this.setError(ERROR_TEXT[result.error] || ERROR_TEXT.server, result.error === 'wrongPassword' ? this.ui.password : this.ui.username)
+            this.setError(ERROR_TEXT[result.error] || ERROR_TEXT.server, this.ui.username)
 
             // 连不上 / 服务端报错：立刻重探一次，状态灯跟着变，恢复了自己会亮绿
             if(result.error === 'network' || result.error === 'server')
                 this.probeService()
-
-            // 这个名字还没人注册，顺手把人引到"注册"那一栏。
-            // 这里不报红：报红会让人以为"注册失败了"，其实只是"还没注册，接着走下一步"
-            if(result.error === 'notRegistered' && this.mode === 'login')
-            {
-                const keepPassword = this.ui.password.value
-
-                this.setMode('register')
-                this.setStatus('No account with this username yet — type the same password again below, then press "Create account".')
-                this.ui.username.value = username
-                this.ui.password.value = keepPassword
-                this.ui.confirm.value = ''
-                this.ui.confirm?.focus()
-            }
 
             return
         }

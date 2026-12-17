@@ -18,6 +18,17 @@ const TIER_ICONS = {
 // 最近转账对象（本地记忆，最多 5 个）
 const RECENT_TARGETS_KEY = 'folioRecentTargets'
 
+// 审计动作 => 文案 key
+const AUDIT_LABELS = {
+    mint: 'points.auditMint',
+    deduct: 'points.auditDeduct',
+    grant: 'points.auditGrant',
+    login: 'points.auditLogin',
+    loginFail: 'points.auditLoginFail',
+    logout: 'points.auditLogout',
+    denied: 'points.auditDenied',
+}
+
 /**
  * 积分系统（账号统一版）
  *
@@ -58,8 +69,15 @@ export class Points
         this.transferPending = false
         this.transferStatus = { text: '', type: '' }
         this.mintAmount = ''
+        this.mintMode = 'add'
         this.mintPending = false
         this.mintStatus = { text: '', type: '' }
+        this.audit = []
+        this.auditLoaded = false
+        this.auditLoading = false
+        this.blacklist = []
+        this.blacklistLoaded = false
+        this.blacklistLoading = false
         this.isAdmin = false
         this.mintTarget = ''
         this.ledgerFilter = 'all'
@@ -173,6 +191,7 @@ export class Points
                 </span>
                 <span class="points-meta">
                     <span class="tier js-points-tier">Rookie</span>
+                    <span class="points-admin js-points-admin"></span>
                     <span class="value js-points-value">0</span>
                 </span>
                 <span class="points-rank js-points-rank">#1</span>
@@ -214,6 +233,7 @@ export class Points
         this.ringElement = this.element.querySelector('.js-points-ring')
         this.levelElement = this.element.querySelector('.js-points-level')
         this.tierElement = this.element.querySelector('.js-points-tier')
+        this.adminElement = this.element.querySelector('.js-points-admin')
         this.valueElement = this.element.querySelector('.js-points-value')
         this.rankElement = this.element.querySelector('.js-points-rank')
         this.netElement = this.element.querySelector('.js-points-net')
@@ -824,7 +844,7 @@ export class Points
         this.mintConfirmTarget = target
         this.mintConfirmAmount = amount
 
-        this.setMintStatus(I18n.t('points.confirmHintMint', {
+        this.setMintStatus(I18n.t(this.mintMode === 'deduct' ? 'points.confirmHintDeduct' : 'points.confirmHintMint', {
             amount: amount.toLocaleString('en-US'),
             name: target || this.nickname,
         }), 'confirm')
@@ -861,10 +881,11 @@ export class Points
             return
 
         const amount = Math.round(Number(this.mintAmount))
+        const rawAmount = String(this.mintAmount).trim()
 
-        if(!Number.isFinite(amount) || amount <= 0)
+        if(rawAmount === '' || !Number.isFinite(amount) || amount < 0)
         {
-            this.setMintStatus(I18n.t('points.amountPositive'), 'error')
+            this.setMintStatus(I18n.t('points.amountNonNegative'), 'error')
             return
         }
 
@@ -879,11 +900,15 @@ export class Points
 
         this.clearMintConfirm()
         this.mintPending = true
-        this.setMintStatus(I18n.t('points.adding', { amount: amount.toLocaleString('en-US') }), 'pending')
+
+        const isDeduct = this.mintMode === 'deduct'
+        const signedAmount = isDeduct ? -amount : amount
+
+        this.setMintStatus(I18n.t(isDeduct ? 'points.deducting' : 'points.adding', { amount: amount.toLocaleString('en-US') }), 'pending')
         this.updateMintButton()
 
         const result = await this.account.request('/api/points/mint', {
-            body: target ? { to: target, amount } : { amount },
+            body: target ? { to: target, amount: signedAmount } : { amount: signedAmount },
         })
 
         this.mintPending = false
@@ -891,10 +916,11 @@ export class Points
         if(!result.ok)
         {
             const key = result.error === 'amount' ? 'points.invalidAmount'
-                : result.error === 'forbidden' ? 'points.forbidden'
-                    : result.error === 'notRegistered' ? 'points.reason.notRegistered'
-                        : result.error === 'network' ? 'points.reason.network'
-                            : 'points.mintFailed'
+                : result.error === 'insufficient' ? 'points.notEnough'
+                    : result.error === 'forbidden' ? 'points.forbidden'
+                        : result.error === 'notRegistered' ? 'points.reason.notRegistered'
+                            : result.error === 'network' ? 'points.reason.network'
+                                : 'points.mintFailed'
 
             this.setMintStatus(I18n.t(key), 'error')
             this.updateMintButton()
@@ -904,35 +930,48 @@ export class Points
         const data = result.data
         const isSelf = !!data.self
         const name = data.target?.name || target || this.nickname
+        const didDeduct = data.action === 'deduct'
 
         this.mintAmount = ''
         this.mintStatus = {
-            text: isSelf
-                ? I18n.t('points.added', { amount: amount.toLocaleString('en-US') })
-                : I18n.t('points.mintSent', { amount: amount.toLocaleString('en-US'), name: escapeHtml(name) }),
+            text: didDeduct
+                ? (isSelf
+                    ? I18n.t('points.deductedSelf', { amount: amount.toLocaleString('en-US') })
+                    : I18n.t('points.deductSent', { amount: amount.toLocaleString('en-US'), name: escapeHtml(name) }))
+                : (isSelf
+                    ? I18n.t('points.added', { amount: amount.toLocaleString('en-US') })
+                    : I18n.t('points.mintSent', { amount: amount.toLocaleString('en-US'), name: escapeHtml(name) })),
             type: 'success',
         }
         this.focusMint = true
 
         if(isSelf)
         {
-            const balance = Number.isFinite(data.balance) ? data.balance : this.state.balance + amount
+            const balance = Number.isFinite(data.balance) ? data.balance : this.state.balance + signedAmount
 
-            this.session.received += amount
-            this.session.count++
-            this.state.stats.received++
-            this.state.stats.receivedVolume += amount
+            if(!didDeduct)
+            {
+                this.session.received += amount
+                this.session.count++
+                this.state.stats.received++
+                this.state.stats.receivedVolume += amount
+            }
 
             this.applyBalance(balance)
-            this.showFloat(`+${amount.toLocaleString('en-US')}`)
-            this.showFlow(amount)
+            this.showFloat(`${didDeduct ? '-' : '+'}${amount.toLocaleString('en-US')}`)
+            this.showFlow(didDeduct ? -amount : amount)
         }
 
         this.sounds.gain.play()
         this.syncState(true)
 
+        // 刚操作完，审计列表得刷新
+        this.auditLoaded = false
+
         if(this.panelOpen)
             this.renderPanel()
+
+        this.loadAudit()
     }
 
     setMintStatus(text, type)
@@ -953,17 +992,18 @@ export class Points
 
         const target = this.mintTarget.trim()
         const amount = Math.round(Number(this.mintAmount))
-        const amountValid = Number.isFinite(amount) && amount > 0
+        const rawAmount = String(this.mintAmount).trim()
+        const amountValid = rawAmount !== '' && Number.isFinite(amount) && amount >= 0
         const confirming = amountValid && this.isMintConfirmed(target, amount)
 
         this.mintButtonElement.disabled = this.mintPending || !amountValid
         this.mintButtonElement.classList.toggle('is-confirm', !this.mintPending && confirming)
 
         this.mintButtonElement.textContent = this.mintPending
-            ? I18n.t('points.addingButton')
+            ? I18n.t(this.mintMode === 'deduct' ? 'points.deductingButton' : 'points.addingButton')
             : confirming
-                ? I18n.t('points.confirmButtonMint', { amount: amount.toLocaleString('en-US') })
-                : I18n.t('points.add')
+                ? I18n.t(this.mintMode === 'deduct' ? 'points.confirmButtonDeduct' : 'points.confirmButtonMint', { amount: amount.toLocaleString('en-US') })
+                : I18n.t(this.mintMode === 'deduct' ? 'points.deduct' : 'points.add')
     }
 
     setTransferStatus(text, type)
@@ -1079,6 +1119,10 @@ export class Points
 
         this.levelElement.textContent = index + 1
         this.tierElement.textContent = tierLabel(tier.name)
+
+        // HUD 管理员标：和段位同一区域，非管理员时保持为空
+        if(this.adminElement)
+            this.adminElement.innerHTML = this.isAdmin ? adminTagHtml() : ''
 
         // 当前档位内进度
         const start = tier.at
@@ -1270,7 +1314,7 @@ export class Points
         {
             const stats = this.state.stats
 
-            return `${this.state.balance}|${stats.sent}|${stats.received}|${stats.sentVolume}|${stats.receivedVolume}|${this.syncErrorKey}|${this.online.rank}|${this.online.count}`
+            return `${this.state.balance}|${stats.sent}|${stats.received}|${stats.sentVolume}|${stats.receivedVolume}|${this.syncErrorKey}|${this.online.rank}|${this.online.count}|${this.isAdmin}`
         }
 
         if(name === 'ledger')
@@ -1283,7 +1327,7 @@ export class Points
 
         if(name === 'rankings')
         {
-            return `${this.online.rank}|${this.online.count}|${this.ranking.map((player) => `${player.username}:${player.balance}`).join(',')}|${this.presenceSignature}`
+            return `${this.online.rank}|${this.online.count}|${this.ranking.map((player) => `${player.username}:${player.role || 'player'}:${player.balance}`).join(',')}|${this.presenceSignature}`
         }
 
         return ''
@@ -1304,6 +1348,7 @@ export class Points
             <div class="overview-hero">
                 <div class="hero-score">${this.state.balance.toLocaleString('en-US')}</div>
                 <div class="hero-tier" style="color: ${tier.color}">${tierIcon(tier.name)}<span>${I18n.t('points.level', { tier: tierLabel(tier.name), level: index + 1 })}</span></div>
+                ${this.isAdmin ? `<div class="hero-admin">${adminTagHtml()}</div>` : ''}
                 ${next
                     ? `<div class="hero-next">${I18n.t('points.toNext', { amount: remaining.toLocaleString('en-US'), tier: tierLabel(next.name) })}</div>`
                     : `<div class="hero-next">${I18n.t('points.maxTierReached')}</div>`}
@@ -1341,7 +1386,7 @@ export class Points
         return entries.filter((entry) =>
         {
             if(this.ledgerFilter === 'in')
-                return entry.to?.username === username
+                return entry.kind !== 'deduct' && entry.to?.username === username
 
             if(this.ledgerFilter === 'out')
                 return entry.kind !== 'mint' && entry.from?.username === username
@@ -1390,19 +1435,22 @@ export class Points
             <div class="ledger-list">
                 ${ledger.map((entry) => {
                     const isMint = entry.kind === 'mint'
+                    const isDeduct = entry.kind === 'deduct'
                     const from = escapeHtml(entry.from?.name || I18n.t('points.player'))
                     const to = escapeHtml(entry.to?.name || I18n.t('points.player'))
                     const amount = Math.max(0, Math.round(Number(entry.amount) || 0))
                     const mine = entry.from?.username === username || entry.to?.username === username
-                    // 自己转出的钱要显示成负数，收入才显示 +
-                    const outgoing = !isMint && entry.from?.username === username
+                    // 自己转出的钱、以及管理员扣分都显示成负数，收入才显示 +
+                    const outgoing = isDeduct || (!isMint && entry.from?.username === username)
                     const deltaClass = outgoing ? 'is-negative' : 'is-positive'
                     const delta = `${outgoing ? '-' : '+'}${amount.toLocaleString('en-US')}`
                     const label = isMint
                         ? (entry.from?.username === entry.to?.username
                             ? `${from} · ${I18n.t('points.ledgerAdded')}`
                             : `${from} → ${to} · ${I18n.t('points.ledgerAdded')}`)
-                        : `${from} → ${to}`
+                        : isDeduct
+                            ? `${from} → ${to} · ${I18n.t('points.ledgerDeducted')}`
+                            : `${from} → ${to}`
 
                     return /* html */`
                         <div class="ledger-row${mine ? ' is-mine' : ''}">
@@ -1471,7 +1519,7 @@ export class Points
         {
             rows.push([
                 formatDateTime(entry.at),
-                entry.kind === 'mint' ? 'Mint' : 'Transfer',
+                entry.kind === 'mint' ? 'Mint' : entry.kind === 'deduct' ? 'Deduct' : 'Transfer',
                 entry.from?.name || 'player',
                 entry.to?.name || 'player',
                 String(Math.round(Number(entry.amount) || 0)),
@@ -1667,6 +1715,142 @@ export class Points
         this.pickerClose = close
     }
 
+    // 管理员操作审计：只拉最近 8 条，打开面板时顺带刷新
+    async loadAudit(force = false)
+    {
+        if(!this.isAdmin || !this.account || this.auditLoading)
+            return
+
+        if(this.auditLoaded && !force)
+            return
+
+        this.auditLoading = true
+        const result = await this.account.request('/api/admin/audit?limit=8')
+        this.auditLoading = false
+
+        if(result.ok && result.data && Array.isArray(result.data.items))
+        {
+            this.audit = result.data.items
+            this.auditLoaded = true
+
+            // 只更新审计列表，别整个面板重绘把输入框内容打断
+            const list = this.element.querySelector('.js-audit-list')
+
+            if(list)
+                list.innerHTML = this.renderAuditItems()
+        }
+    }
+
+    formatAuditTime(at)
+    {
+        const date = new Date(at)
+
+        if(Number.isNaN(date.getTime()))
+            return ''
+
+        const pad = (value) => String(value).padStart(2, '0')
+
+        return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+    }
+
+    renderAuditItems()
+    {
+        if(this.audit.length === 0)
+            return `<div class="audit-empty">${I18n.t('points.auditEmpty')}</div>`
+
+        return this.audit.map((item) =>
+        {
+            const labelKey = AUDIT_LABELS[item.action] || 'points.auditOther'
+            const isMint = item.action === 'mint'
+            const isDeduct = item.action === 'deduct'
+            const isDanger = item.action === 'denied' || item.action === 'loginFail'
+            const action = I18n.t(labelKey)
+            const amount = isMint
+                ? `+${Number(item.amount || 0).toLocaleString('en-US')}`
+                : isDeduct
+                    ? `-${Number(item.amount || 0).toLocaleString('en-US')}`
+                    : ''
+            const actor = `@${escapeHtml(item.actor)}`
+            const target = item.target ? `→ ${escapeHtml(item.action === 'denied' ? item.target : `@${item.target}`)}` : ''
+            const title = item.ip ? `IP ${item.ip}` : ''
+
+            return /* html */`
+                <div class="audit-item${isDanger ? ' is-danger' : ''}"${title ? ` title="${escapeHtml(title)}"` : ''}>
+                    <div class="audit-row">
+                        <span class="audit-time">${escapeHtml(this.formatAuditTime(item.at))}</span>
+                        <span class="audit-who">${actor} ${target}</span>
+                    </div>
+                    <div class="audit-row">
+                        <span class="audit-action">${escapeHtml(action)}</span>
+                        <span class="audit-amount${isMint || isDeduct ? (isDeduct ? ' is-negative' : '') : ' is-muted'}">${escapeHtml(amount)}</span>
+                    </div>
+                </div>
+            `
+        }).join('')
+    }
+
+    // 登录异常 IP 黑名单（仅管理员）
+    async loadBlacklist(force = false)
+    {
+        if(!this.isAdmin || !this.account || this.blacklistLoading)
+            return
+
+        if(this.blacklistLoaded && !force)
+            return
+
+        this.blacklistLoading = true
+        const result = await this.account.request('/api/admin/blacklist')
+        this.blacklistLoading = false
+
+        if(result.ok && result.data && Array.isArray(result.data.items))
+        {
+            this.blacklist = result.data.items
+            this.blacklistLoaded = true
+
+            const list = this.element.querySelector('.js-blacklist-list')
+
+            if(list)
+                list.innerHTML = this.renderBlacklistItems()
+        }
+    }
+
+    async unblockIp(ip)
+    {
+        if(this.blacklistLoading)
+            return
+
+        this.blacklistLoading = true
+        await this.account.request('/api/admin/blacklist/remove', { body: { ip } })
+        this.blacklistLoading = false
+        this.blacklistLoaded = false
+        this.loadBlacklist(true)
+    }
+
+    renderBlacklistItems()
+    {
+        if(this.blacklist.length === 0)
+            return `<div class="audit-empty">${I18n.t('points.blacklistEmpty')}</div>`
+
+        return this.blacklist.map((item) =>
+        {
+            const until = this.formatAuditTime(item.until)
+            const ip = escapeHtml(item.ip)
+
+            return /* html */`
+                <div class="blacklist-item">
+                    <div class="audit-row">
+                        <span class="blacklist-ip">${ip}</span>
+                        <span class="audit-time">${escapeHtml(until)}</span>
+                    </div>
+                    <div class="audit-row">
+                        <span class="audit-action">${escapeHtml(I18n.t('points.blacklistFails', { count: Number(item.failCount) || 0 }))}</span>
+                        <button class="blacklist-unblock js-unblock" data-ip="${ip}">${I18n.t('points.blacklistUnblock')}</button>
+                    </div>
+                </div>
+            `
+        }).join('')
+    }
+
     renderTransfer(pane)
     {
         const target = this.targetUsername.trim()
@@ -1681,7 +1865,10 @@ export class Points
             </div>
             <div class="transfer-self">
                 <span class="label">${I18n.t('points.myAccount')}</span>
-                <button class="js-copy-username" title="${I18n.t('points.copyUsername')}">@${escapeHtml(this.username)}</button>
+                <span class="transfer-self-account">
+                    <button class="js-copy-username" title="${I18n.t('points.copyUsername')}">@${escapeHtml(this.username)}</button>
+                    ${this.isAdmin ? adminTagHtml() : ''}
+                </span>
             </div>
             <div class="transfer-section">
                 <div class="transfer-label">${I18n.t('points.sendTo')}</div>
@@ -1715,20 +1902,30 @@ export class Points
             ${this.isAdmin ? /* html */`
                 <div class="mint-section">
                     <div class="transfer-label">${I18n.t('points.mintLabel')}</div>
+                    <div class="mint-modes" role="group" aria-label="${I18n.t('points.mintLabel')}">
+                        <button class="js-mint-mode${this.mintMode === 'add' ? ' is-active' : ''}" data-mode="add">${I18n.t('points.mintModeAdd')}</button>
+                        <button class="js-mint-mode${this.mintMode === 'deduct' ? ' is-active' : ''}" data-mode="deduct">${I18n.t('points.mintModeDeduct')}</button>
+                    </div>
                     <div class="transfer-target">
                         <input class="js-mint-target" type="text" maxlength="16" value="${escapeHtml(this.mintTarget)}" placeholder="${I18n.t('points.mintTargetPlaceholder')}" aria-label="${I18n.t('points.mintTarget')}" spellcheck="false" autocomplete="off" ${this.mintPending ? 'disabled' : ''}>
                     </div>
                     <div class="transfer-amount">
-                        <input class="js-mint-amount" type="number" min="1" step="1" placeholder="0" value="${escapeHtml(this.mintAmount)}" aria-label="${I18n.t('points.mintAria')}" ${this.mintPending ? 'disabled' : ''}>
-                        <button class="js-mint-add" ${this.mintPending ? 'disabled' : ''}>${I18n.t(this.mintPending ? 'points.addingButton' : 'points.add')}</button>
+                        <input class="js-mint-amount" type="number" min="0" step="1" placeholder="0" value="${escapeHtml(this.mintAmount)}" aria-label="${I18n.t('points.mintAria')}" ${this.mintPending ? 'disabled' : ''}>
+                        <button class="js-mint-add" ${this.mintPending ? 'disabled' : ''}>${I18n.t(this.mintPending ? (this.mintMode === 'deduct' ? 'points.deductingButton' : 'points.addingButton') : (this.mintMode === 'deduct' ? 'points.deduct' : 'points.add'))}</button>
                     </div>
                     <div class="transfer-quick js-mint-quick">
-                        <button data-amount="100">+100</button>
-                        <button data-amount="500">+500</button>
-                        <button data-amount="1000">+1000</button>
+                        <button data-amount="100">${this.mintMode === 'deduct' ? '-' : '+'}100</button>
+                        <button data-amount="500">${this.mintMode === 'deduct' ? '-' : '+'}500</button>
+                        <button data-amount="1000">${this.mintMode === 'deduct' ? '-' : '+'}1000</button>
                     </div>
                     <div class="transfer-status js-mint-status${this.mintStatus.type ? ` is-${this.mintStatus.type}` : ''}" role="status" aria-live="polite">${escapeHtml(this.mintStatus.text)}</div>
                     <div class="transfer-note">${I18n.t('points.mintNote')}</div>
+
+                    <div class="transfer-label audit-label">${I18n.t('points.auditLabel')}</div>
+                    <div class="audit-list js-audit-list" aria-live="polite">${this.renderAuditItems()}</div>
+
+                    <div class="transfer-label audit-label">${I18n.t('points.blacklistLabel')}</div>
+                    <div class="blacklist-list js-blacklist-list" aria-live="polite">${this.renderBlacklistItems()}</div>
                 </div>
             ` : ''}
 
@@ -1745,6 +1942,20 @@ export class Points
 
         const copyButton = pane.querySelector('.js-copy-username')
 
+        for(const button of pane.querySelectorAll('.js-mint-mode'))
+        {
+            button.addEventListener('click', () =>
+            {
+                if(this.mintPending || this.mintMode === button.dataset.mode)
+                    return
+
+                this.mintMode = button.dataset.mode
+                this.clearMintConfirm()
+                this.mintStatus = { text: '', type: '' }
+                this.renderPaneOnly('transfer')
+            })
+        }
+
         if(copyButton)
         {
             copyButton.addEventListener('click', async () =>
@@ -1758,6 +1969,21 @@ export class Points
         }
 
         this.setupTransferPicker(pane)
+        this.loadAudit()
+        this.loadBlacklist()
+
+        const blacklistList = pane.querySelector('.js-blacklist-list')
+
+        if(blacklistList)
+        {
+            blacklistList.addEventListener('click', (event) =>
+            {
+                const button = event.target.closest('.js-unblock')
+
+                if(button)
+                    this.unblockIp(button.dataset.ip)
+            })
+        }
 
         if(this.amountElement)
         {
@@ -2032,6 +2258,7 @@ function transferReason(reason)
     if(reason === 'notRegistered') return I18n.t('points.reason.notRegistered')
     if(reason === 'auth') return I18n.t('points.reason.auth')
     if(reason === 'network') return I18n.t('points.reason.network')
+    if(reason === 'rate') return I18n.t('points.reason.rate')
 
     return I18n.t('points.reason.failed')
 }
