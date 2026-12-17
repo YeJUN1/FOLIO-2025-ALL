@@ -102,6 +102,11 @@ const ADMIN_USERNAMES = new Set(
 const MAX_POINTS = 1000000
 const LEDGER_LIMIT = 100
 
+// 管理员积分保底：余额低于 ADMIN_POINTS_FLOOR 时就自动补 ADMIN_POINTS_TOPUP 分，
+// 免得管理员把分转光之后没法再给玩家加分
+const ADMIN_POINTS_FLOOR = 1000
+const ADMIN_POINTS_TOPUP = 10000
+
 // 多人服务（喇叭）：账号服务才是余额权威，改完账后只通知它广播「积分变了」。
 // 通知失败绝不影响已经提交的交易。
 const MULTIPLAYER_INTERNAL_URL = process.env.MULTIPLAYER_INTERNAL_URL || 'http://localhost:3200'
@@ -279,6 +284,52 @@ function getBalance(username)
     const row = db.prepare('SELECT balance FROM wallets WHERE username = ?').get(username)
 
     return row ? Math.max(0, row.balance) : 0
+}
+
+// 管理员保底积分：管理员余额低于 ADMIN_POINTS_FLOOR 时自动加 ADMIN_POINTS_TOPUP，
+// 加完照样记一笔流水（from 记为 system），方便事后对账。
+// 每次带 token 的请求都会顺手检查一次，所以把分转光之后下次刷新就会自动补上。
+function grantAdminPointFloor(username, role)
+{
+    if(!db || role !== 'admin')
+        return
+
+    try
+    {
+        const topped = withTransaction(() =>
+        {
+            ensureWallet(username)
+
+            const row = db.prepare('SELECT balance FROM wallets WHERE username = ?').get(username)
+            const balance = Math.max(0, row ? row.balance : 0)
+
+            if(balance >= ADMIN_POINTS_FLOOR)
+                return 0
+
+            const next = balance + ADMIN_POINTS_TOPUP
+            const now = Date.now()
+
+            db.prepare('UPDATE wallets SET balance = ?, updated_at = ? WHERE username = ?')
+                .run(next, now, username)
+            db.prepare(`
+                INSERT INTO point_ledger (at, kind, from_username, to_username, amount, balance_after)
+                VALUES (?, 'mint', 'system', ?, ?, ?)
+            `).run(now, username, ADMIN_POINTS_TOPUP, next)
+
+            return ADMIN_POINTS_TOPUP
+        })
+
+        if(topped)
+        {
+            notifyMultiplayer([ username ])
+            console.log(`🎁 [admin] ${username} 余额低于 ${ADMIN_POINTS_FLOOR}，自动补 ${topped} 分`)
+        }
+    }
+    catch(error)
+    {
+        // 保底补分失败不能影响原本的接口（登录、查余额等照常返回）
+        console.error('管理员保底积分发放失败：', error)
+    }
 }
 
 // .env 里配成管理员的账号，登录 / 注册时自动写进 role，永久有效
@@ -676,7 +727,12 @@ function getAccountByToken(token)
     // 打开 session 时顺手补钱包 / 提升管理员，老账号也能直接用
     ensureWallet(row.username)
 
-    return { username: row.username, nickname: row.nickname, role: syncRole(row.username, row.role) }
+    const role = syncRole(row.username, row.role)
+
+    // 管理员余额低于保底线就自动补分（普通玩家什么都不做）
+    grantAdminPointFloor(row.username, role)
+
+    return { username: row.username, nickname: row.nickname, role }
 }
 
 function getAccountFromRequest(request)
@@ -755,6 +811,9 @@ async function apiRegister(request, response)
 
         // 账号就是积分账户：新账号 0 分起步
         ensureWallet(key)
+
+        // 管理员新号余额为 0，低于保底线，这里直接补上
+        grantAdminPointFloor(key, role)
     }
     catch
     {
@@ -827,6 +886,9 @@ async function apiLogin(request, response)
     const role = syncRole(key, user.role)
 
     ensureWallet(key)
+
+    // 管理员余额低于保底线就自动补分（普通玩家什么都不做）
+    grantAdminPointFloor(key, role)
 
     console.log(`👤 登录：${user.display}${role === 'admin' ? '（管理员）' : ''}`)
 
