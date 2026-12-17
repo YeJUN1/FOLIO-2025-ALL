@@ -1,0 +1,163 @@
+// 竹子围栏的边牧「阿牧」→ 对话（后端转发 DeepSeek）
+.dog
+    .container
+        width 92vw
+        max-width 620px
+
+    .content
+        display flex
+        flex-direction column
+        height 70vh
+        max-height 620px
+        gap 14px
+
+        @media only screen and (max-width 520px)
+            height 68vh
+
+    .dog-bar
+        display flex
+        align-items flex-start
+        justify-content space-between
+        gap 12px
+        flex none
+
+        .dog-bar-text
+            display flex
+            flex-direction column
+            gap 3px
+            min-width 0
+
+            .title
+                font-family 'Amatic SC', cursive
+                font-size 1.9rem
+                line-height 1
+                color #ffceca
+
+            .hint
+                font-size 0.78rem
+                line-height 1.3
+                opacity 0.6
+
+        .dog-bar-actions
+            display flex
+            align-items center
+            gap 10px
+            flex none
+
+    // 基类把 .close 绝对定位到右上角；这里拉回工具条内随流排布
+    .close
+        position static
+        top auto
+        right auto
+        flex none
+
+    .dog-voice
+        border 1px solid rgba(255, 255, 255, 0.25)
+        border-radius 999px
+        background transparent
+        color #ffffff
+        font-size 0.78rem
+        padding 6px 12px
+        cursor pointer
+        opacity 0.8
+        transition opacity 0.2s, border-color 0.2s
+
+        &:hover
+            opacity 1
+            border-color rgba(255, 255, 255, 0.5)
+
+        &.is-off
+            opacity 0.45
+
+    .dog-messages
+        flex 1 1 auto
+        min-height 0
+        overflow-y auto
+        display flex
+        flex-direction column
+        gap 10px
+        padding-right 4px
+
+        .dog-message
+            max-width 82%
+            display flex
+            flex-direction column
+            gap 3px
+
+            .who
+                font-size 0.7rem
+                letter-spacing 0.08em
+                text-transform uppercase
+                opacity 0.45
+
+            p
+                margin 0
+                padding 10px 14px
+                border-radius 14px
+                line-height 1.45
+                font-size 0.92rem
+                white-space pre-wrap
+                word-break break-word
+
+            &.is-dog
+                align-self flex-start
+
+                p
+                    background rgba(255, 206, 202, 0.14)
+                    border 1px solid rgba(255, 206, 202, 0.28)
+                    border-bottom-left-radius 4px
+
+            &.is-player
+                align-self flex-end
+
+                .who
+                    text-align right
+
+                p
+                    background rgba(255, 255, 255, 0.1)
+                    border 1px solid rgba(255, 255, 255, 0.16)
+                    border-bottom-right-radius 4px
+
+            &.is-typing
+                p
+                    opacity 0.6
+                    font-style italic
+
+        .dog-error
+            align-self center
+            font-size 0.8rem
+            color #ff9b93
+            opacity 0.9
+            text-align center
+
+    .dog-form
+        display flex
+        gap 10px
+        flex none
+
+        .dog-input
+            flex 1 1 auto
+            min-width 0
+            padding 12px 16px
+            border-radius 12px
+            border 1px solid rgba(255, 255, 255, 0.18)
+            background rgba(0, 0, 0, 0.25)
+            color #ffffff
+            font-size 0.92rem
+
+            &:focus
+                outline none
+                border-color rgba(255, 206, 202, 0.6)
+
+        .dog-send
+            flex none
+            padding 12px 22px
+            border-radius 12px
+            border 0
+            background #ffceca
+            color #251f2b
+            font-weight 700
+            cursor pointer
+
+            &:hover
+                filter brightness(1.06)

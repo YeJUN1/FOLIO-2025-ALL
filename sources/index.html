@@ -111,6 +111,7 @@
                                 <svg class="account-reveal-slash" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
                             </button>
                         </div>
+                        <div class="js-account-password-timer account-timer is-hidden" aria-hidden="true"></div>
                     </div>
 
                     <div class="js-account-confirm-field account-field is-hidden">
@@ -1035,6 +1036,34 @@
                         </div>
 
                         <iframe class="js-commandbase-frame commandbase-frame js-main-focus" src="about:blank" title="DeepTutor" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dog / 竹子围栏的边牧「阿牧」→ 对话（后端转发 DeepSeek） -->
+            <div class="js-modal modal dog" data-name="dog">
+                <div class="container">
+                    <div class="content">
+                        <div class="dog-bar">
+                            <div class="dog-bar-text">
+                                <span class="title">竹子围栏 · 边牧「阿牧」</span>
+                                <span class="hint">按 Q 说话 · 中文提问中文答，英文提问英文答</span>
+                            </div>
+                            <div class="dog-bar-actions">
+                                <button class="js-dog-voice dog-voice" type="button">🔊 朗读开</button>
+                                <button class="js-close close">
+                                    <img class="icon is-default" src="ui/close.svg" loading="lazy">
+                                    <span class="icon is-xbox">A</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="js-dog-messages dog-messages"></div>
+
+                        <form class="js-dog-form dog-form">
+                            <input class="js-dog-input dog-input js-main-focus" type="text" maxlength="200" autocomplete="off" placeholder="和狗狗说点什么…">
+                            <button class="dog-send" type="submit">说</button>
+                        </form>
                     </div>
                 </div>
             </div>
