@@ -490,6 +490,13 @@ body.hide-nametags .nametags
         .nametag-avatar
             background $account-accent
 
+    // 联机里别人的车：换成青色，一眼区分「这是我」还是「这是别人」
+    &.is-remote
+        border-color alpha(#6fe3ff, 0.5)
+
+        .nametag-avatar
+            background #6fe3ff
+
     .nametag-level
         margin-left 6px
         padding 0 5px

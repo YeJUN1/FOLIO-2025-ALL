@@ -16,9 +16,12 @@ import { WebSocketServer } from 'ws'
  *
  * 协议：
  *   客户端 → 服务端  { type: 'hello', token }
- *   客户端 → 服务端  { type: 'score', tier, level, speed, position }   在线状态上报
+ *   客户端 → 服务端  { type: 'score', tier, level, speed, position }   在线状态上报（2 秒一次）
+ *   客户端 → 服务端  { type: 'pose', p: [x, y, z], q: [x, y, z, w] }   车身位姿上报（50ms 一次，20Hz）
  *   服务端 → 客户端  { type: 'welcome', username, name, players, count }
  *   服务端 → 客户端  { type: 'presence', players: [{ username, name, tier, level, speed, position }], count }
+ *   服务端 → 客户端  { type: 'poses', players: [{ username, name, p, q, t }] }
+ *                     车身位姿广播（50ms 一次）：只发给 200m 内的人，t=1 表示这次是传送（客户端应直接瞬移）
  *   服务端 → 客户端  { type: 'pointsUpdated', usernames, at }           余额变了，去账号服务刷新
  *
  * 其余规则：
@@ -64,6 +67,10 @@ const INTERNAL_SECRET = process.env.MULTIPLAYER_INTERNAL_SECRET || ''
 
 const PLAYER_TTL = 60 * 1000
 const BROADCAST_INTERVAL = 1000
+const POSE_INTERVAL = 50            // 20Hz：跟 Minecraft 的 tick 同量级
+const POSE_RATE_LIMIT = 30          // 每个连接每秒最多收 30 条位姿，超了丢弃（正常 20 条）
+const POSE_RANGE = 200              // 只把位姿发给 200m 内的人
+const TELEPORT_DISTANCE = 15        // 单帧位移超过这个距离就标成传送，让对面直接瞬移
 const MAX_BODY_BYTES = 16 * 1024
 
 const players = new Map()   // username -> 在线玩家
@@ -232,6 +239,68 @@ function broadcastPointsUpdated(usernames, at)
             client.send(payload)
 }
 
+// 车身位姿：每个人只收到 200m 内其他人的车，人多时不会互相拖带宽
+function broadcastPoses()
+{
+    const sources = []
+
+    for(const player of players.values())
+        if(player.pose)
+            sources.push(player)
+
+    if(!sources.length)
+        return
+
+    const rangeSquared = POSE_RANGE * POSE_RANGE
+
+    for(const client of wss.clients)
+    {
+        if(client.readyState !== 1 || !client.__authenticated)
+            continue
+
+        const viewer = players.get(client.__username)
+
+        if(!viewer)
+            continue
+
+        const origin = viewer.pose ? viewer.pose.p : null
+        const list = []
+
+        for(const player of sources)
+        {
+            if(player === viewer)
+                continue
+
+            if(origin)
+            {
+                const dx = player.pose.p[0] - origin[0]
+                const dy = player.pose.p[1] - origin[1]
+                const dz = player.pose.p[2] - origin[2]
+
+                if(dx * dx + dy * dy + dz * dz > rangeSquared)
+                    continue
+            }
+
+            list.push({
+                username: player.username,
+                name: player.name,
+                p: player.pose.p,
+                q: player.pose.q,
+                t: player.pose.teleport ? 1 : 0,
+            })
+        }
+
+        if(!list.length)
+            continue
+
+        client.send(msgpack.encode({ type: 'poses', players: list }))
+    }
+
+    // 传送只标一帧：下一次广播就恢复成普通的连续位姿
+    for(const player of sources)
+        player.pose.teleport = false
+}
+
 wss.on('connection', (socket) =>
 {
     let player = null
@@ -301,12 +370,16 @@ wss.on('connection', (socket) =>
                 admin: user.role === 'admin',
                 speed: 0,
                 position: { x: 0, z: 0 },
+                pose: null,
+                poseRateStart: Date.now(),
+                poseRateCount: 0,
                 socket,
                 updatedAt: Date.now(),
             }
 
             players.set(player.username, player)
             socket.__authenticated = true
+            socket.__username = player.username
 
             sendTo(socket, {
                 type: 'welcome',
@@ -317,6 +390,53 @@ wss.on('connection', (socket) =>
             })
 
             broadcast()
+            return
+        }
+
+        // 车身位姿：高频、只用于让其他人看见你的车（位置 + 朝向）
+        if(message.type === 'pose')
+        {
+            const now = Date.now()
+
+            // 限频：正常是 20 条/秒，给到 30 的余量；刷包的直接丢，不占广播
+            if(now - player.poseRateStart >= 1000)
+            {
+                player.poseRateStart = now
+                player.poseRateCount = 0
+            }
+
+            if(++player.poseRateCount > POSE_RATE_LIMIT)
+                return
+
+            const p = message.p
+            const q = message.q
+
+            if(Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
+            {
+                // 跟上一条比一下：跨了半个地图说明是重生 / 传送，让对面别滑过去
+                let teleport = false
+
+                if(player.pose)
+                {
+                    const previous = player.pose.p
+                    const dx = p[0] - previous[0]
+                    const dy = p[1] - previous[1]
+                    const dz = p[2] - previous[2]
+
+                    if(dx * dx + dy * dy + dz * dz > TELEPORT_DISTANCE * TELEPORT_DISTANCE)
+                        teleport = true
+                }
+
+                player.pose = {
+                    p: [ p[0], p[1], p[2] ],
+                    q: Array.isArray(q) && q.length === 4 && q.every(Number.isFinite)
+                        ? [ q[0], q[1], q[2], q[3] ]
+                        : null,
+                    teleport,
+                }
+            }
+
+            player.updatedAt = now
             return
         }
 
@@ -352,6 +472,7 @@ wss.on('connection', (socket) =>
 })
 
 setInterval(broadcast, BROADCAST_INTERVAL)
+setInterval(broadcastPoses, POSE_INTERVAL)
 
 setInterval(() =>
 {
